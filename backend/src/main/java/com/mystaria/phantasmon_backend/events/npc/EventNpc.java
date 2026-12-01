@@ -58,7 +58,7 @@ public class EventNpc {
 	@Column(nullable = false)
 	private List<PokemonResponse> team = new ArrayList<>();
 
-	/** One of {@link EventNpcService#AIS}. */
+	/** One of {@link EventNpcService#AIS}, or a Reborn level ({@link EventNpcService#REBORN_AI}). */
 	@Column(nullable = false)
 	private String ai;
 

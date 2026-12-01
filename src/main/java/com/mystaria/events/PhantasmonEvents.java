@@ -33,8 +33,15 @@ public final class PhantasmonEvents implements ClientModInitializer {
 						"key.categories.phantasmon_events"));
 		// The NPCs' own AI levels (TODO-35, D-41): Phantasmon only knows Cobblemon's.
 		com.mystaria.phantasmon.client.api.PhantasmonApi.registerBattleAi("expert", com.mystaria.events.ai.ExpertBattleAI::new);
-		com.mystaria.phantasmon.client.api.PhantasmonApi.registerBattleAi("reborn", com.mystaria.events.ai.RebornBattleAI::new);
-		com.mystaria.phantasmon.client.api.PhantasmonApi.registerBattleAi("reborn_tweak", debug -> new com.mystaria.events.ai.RebornBattleAI(debug, true));
+		// One Reborn AI and its settings (2026-11-20): reborn-<skill>-<hidden|open>-<first|auto>-<noterrain|terrain>;
+		// the old "reborn" and "reborn_tweak" still read, should an NPC keep one.
+		for (com.mystaria.events.ai.RebornBattleAI.Options options : com.mystaria.events.ai.RebornBattleAI.Options.all()) {
+			com.mystaria.phantasmon.client.api.PhantasmonApi.registerBattleAi(options.id(), debug -> new com.mystaria.events.ai.RebornBattleAI(debug, options));
+		}
+		for (String old : java.util.List.of("reborn", "reborn_tweak")) {
+			com.mystaria.events.ai.RebornBattleAI.Options options = com.mystaria.events.ai.RebornBattleAI.Options.parse(old);
+			com.mystaria.phantasmon.client.api.PhantasmonApi.registerBattleAi(old, debug -> new com.mystaria.events.ai.RebornBattleAI(debug, options));
+		}
 		// Reserved battle content (TODO-37): Phantasmon gives it as a reward; Showtime plays it.
 		// The League's intros: the first gym leader's, one per gym type, the Elite Four's and the Champion's.
 		com.mystaria.events.intro.LeagueIntro.all().forEach(com.mystaria.showtime.api.ShowtimeHooks::registerIntro);

@@ -27,7 +27,8 @@ import com.mystaria.phantasmon.client.gui.menu.MenuUi;
  */
 public final class NpcEditScreen extends Screen {
 
-	static final List<String> AIS = List.of("random", "easy", "normal", "hard", "veryhard", "expert", "reborn", "reborn_tweak");
+	/** "reborn" stands for every Reborn level: its settings are the four drop-downs below it (2026-11-20). */
+	static final List<String> AIS = List.of("random", "easy", "normal", "hard", "veryhard", "expert", "reborn");
 
 	private static final int W = 420;
 
@@ -37,6 +38,11 @@ public final class NpcEditScreen extends Screen {
 	private final Ui.Field skin = new Ui.Field(Ui.Kind.TEXT, 16);
 	private final Ui.Field event = new Ui.Field(Ui.Kind.NAME, 32);
 	private final Ui.Dropdown<String> ai;
+	/** The Reborn AI's settings: skill, opponent's team (hidden/open), lead (first/auto), fields (noterrain/terrain). */
+	private final Ui.Dropdown<String> rebornSkill;
+	private final Ui.Dropdown<String> rebornTeam;
+	private final Ui.Dropdown<String> rebornLead;
+	private final Ui.Dropdown<String> rebornTerrain;
 	private final Ui.Dropdown<String[]> format;
 	private final Ui.Dropdown<String> intro;
 	private final Ui.Dropdown<String> ambiance;
@@ -59,7 +65,16 @@ public final class NpcEditScreen extends Screen {
 		skin.value = npc.skin() == null ? "" : npc.skin();
 		event.value = npc.event();
 		aiDebug = npc.aiDebug();
-		ai = new Ui.Dropdown<>(AIS, NpcEditScreen::aiName, AIS.contains(npc.ai()) ? npc.ai() : "normal");
+		com.mystaria.events.ai.RebornBattleAI.Options reborn = com.mystaria.events.ai.RebornBattleAI.Options.parse(npc.ai());
+		ai = new Ui.Dropdown<>(AIS, NpcEditScreen::aiName, reborn != null ? "reborn" : AIS.contains(npc.ai()) ? npc.ai() : "normal");
+		if (reborn == null) {
+			reborn = new com.mystaria.events.ai.RebornBattleAI.Options("best", false, false, false);
+		}
+		rebornSkill = new Ui.Dropdown<>(com.mystaria.events.ai.RebornBattleAI.Options.SKILLS, NpcEditScreen::rebornName, reborn.skill());
+		rebornTeam = new Ui.Dropdown<>(List.of("hidden", "open"), NpcEditScreen::rebornName, reborn.open() ? "open" : "hidden");
+		rebornLead = new Ui.Dropdown<>(List.of("first", "auto"), NpcEditScreen::rebornName, reborn.autoLead() ? "auto" : "first");
+		rebornTerrain = new Ui.Dropdown<>(List.of("noterrain", "terrain"), NpcEditScreen::rebornName,
+				reborn.terrain() ? "terrain" : "noterrain");
 		List<String[]> formats = formats();
 		format = new Ui.Dropdown<>(formats, f -> Component.literal(f[1]),
 				formats.stream().filter(f -> f[0].equals(npc.formatId())).findFirst()
@@ -239,10 +254,27 @@ public final class NpcEditScreen extends Screen {
 		return Component.translatable("phantasmon_events.npc.ai." + ai);
 	}
 
+	static Component rebornName(String setting) {
+		return Component.translatable("phantasmon_events.npc.reborn." + setting);
+	}
+
+	private boolean reborn() {
+		return "reborn".equals(ai.value);
+	}
+
+	/** The AI level saved: a Reborn level carries its settings. */
+	private String aiLevel() {
+		if (!reborn()) {
+			return ai.value;
+		}
+		return new com.mystaria.events.ai.RebornBattleAI.Options(rebornSkill.value, "open".equals(rebornTeam.value),
+				"auto".equals(rebornLead.value), "terrain".equals(rebornTerrain.value)).id();
+	}
+
 	// ---------------------------------------------------------------- drawing
 
 	private int height() {
-		return 314;
+		return reborn() ? 338 : 314;
 	}
 
 	@Override
@@ -292,6 +324,15 @@ public final class NpcEditScreen extends Screen {
 				x + 312, row + 4, w - 312, c.muted());
 		ui.zone(x + 286, row, w - 286, 15, () -> aiDebug = !aiDebug);
 		row += 24;
+		if (reborn()) {
+			int quarter = (w - 24) / 4;
+			ui.dropdown(g, rebornSkill, x, row, quarter, 15, Component.translatable("phantasmon_events.npc.reborn.skill_label"));
+			ui.dropdown(g, rebornTeam, x + quarter + 8, row, quarter, 15, Component.translatable("phantasmon_events.npc.reborn.team_label"));
+			ui.dropdown(g, rebornLead, x + 2 * (quarter + 8), row, quarter, 15, Component.translatable("phantasmon_events.npc.reborn.lead_label"));
+			ui.dropdown(g, rebornTerrain, x + 3 * (quarter + 8), row, w - 3 * (quarter + 8), 15,
+					Component.translatable("phantasmon_events.npc.reborn.terrain_label"));
+			row += 24;
+		}
 		ui.dropdown(g, field, x, row, 278, 15, Component.translatable("phantasmon_events.npc.field"));
 		row += 24;
 		// Showtime staging
@@ -413,7 +454,7 @@ public final class NpcEditScreen extends Screen {
 		body.put("name", name.value.strip());
 		body.put("skin", skin.value.strip());
 		body.put("event", event.value.strip().toLowerCase(Locale.ROOT));
-		body.put("ai", ai.value);
+		body.put("ai", aiLevel());
 		body.put("format_id", format.value[0]);
 		body.put("ai_debug", aiDebug);
 		body.put("intro", intro.value);

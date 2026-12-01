@@ -108,5 +108,19 @@ class EventNpcShowtimeIntegrationTest {
 				.content("{\"field\":\"\"}"))
 				.andExpect(jsonPath("$.field").value(nullValue()));
 		assertThat(service.npcOpponent(adminUuid, npc).field()).isNull();
+
+		// One Reborn AI and its settings (2026-11-20, V15): reborn-<skill>-<hidden|open>-<first|auto>-<noterrain|terrain>.
+		for (String ai : new String[] {"reborn-best-open-auto-terrain", "reborn-best-hidden-first-noterrain", "expert"}) {
+			mockMvc.perform(post("/admin/events/npcs/" + npc).header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+					.content("{\"ai\":\"" + ai + "\"}"))
+					.andExpect(status().isOk())
+					.andExpect(jsonPath("$.ai").value(ai));
+		}
+		for (String bad : new String[] {"reborn", "reborn_tweak", "reborn-low-open-auto-terrain", "reborn-best-open-auto"}) {
+			mockMvc.perform(post("/admin/events/npcs/" + npc).header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+					.content("{\"ai\":\"" + bad + "\"}"))
+					.andExpect(status().isBadRequest())
+					.andExpect(jsonPath("$.error_code").value("ERROR_NPC_AI"));
+		}
 	}
 }

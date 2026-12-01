@@ -165,28 +165,86 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 	private String weather = "";
 	private String terrain = "";
 	private boolean trickRoom;
+	/** Gravity, Water Sport and Mud Sport in force, and the last move used (Reborn's {@code @battle.previousMove}). */
+	private boolean gravity;
+	private boolean waterSport;
+	private boolean mudSport;
+	private String previousMove = "";
+	/** Depth of the damage estimates a damage estimate asks for (Endeavor, Counter...). */
+	private int counterDepth;
 	private String mySide;
 	private boolean zUsed;
 
-	/** Reborn-Tweak: picks its lead against the opponent's team (the expert AI's choice) instead of its first Pokémon. */
-	private boolean picksLead;
-
-	public RebornBattleAI(boolean debug, boolean picksLead) {
-		this(debug);
-		this.picksLead = picksLead;
-	}
-
-	public boolean picksLead() {
-		return picksLead;
-	}
+	/** The NPC's settings for this AI (2026-11-20). */
+	private final Options options;
+	/** League Reborn's field now ("" for none), from the battle's {@code -leaguereborn} lines. */
+	private String rebornField = "";
+	/** Turns left of a temporary field (Reborn's {@code field.duration}); 0 when it is permanent. */
+	private int rebornTurns = 0;
 
 	/**
-	 * Reborn-Tweak (2026-11-07) leads with the expert's choice; plain Reborn, as in the game, with the first of
-	 * its team.
+	 * Its settings, the AI level being {@code reborn-<skill>-<hidden|open>-<first|auto>-<noterrain|terrain>}
+	 * (2026-11-20, one Reborn AI instead of reborn and reborn_tweak):
+	 * <ul>
+	 * <li>{@code skill}: Reborn's skill; only {@code best} ({@code BESTSKILL}) so far;</li>
+	 * <li>{@code open}: it knows the opponent's whole team exactly (stats, item, ability, every move, every Pokémon);
+	 * hidden, only what the battle showed, the rest from Smogon's usual sets and 80-power STAB moves;</li>
+	 * <li>{@code autoLead}: it picks its lead against the opponent's team (the expert AI's choice); first, it leads with
+	 * its first Pokémon, as in the game;</li>
+	 * <li>{@code terrain}: Reborn's fields (League Reborn) count in its reasoning, as in the game.</li>
+	 * </ul>
 	 */
+	public record Options(String skill, boolean open, boolean autoLead, boolean terrain) {
+
+		public static final List<String> SKILLS = List.of("best");
+
+		/** The level id. */
+		public String id() {
+			return "reborn-" + skill + "-" + (open ? "open" : "hidden") + "-" + (autoLead ? "auto" : "first") + "-"
+					+ (terrain ? "terrain" : "noterrain");
+		}
+
+		/** Every combination, for registering the levels. */
+		public static List<Options> all() {
+			List<Options> all = new ArrayList<>();
+			for (String skill : SKILLS) {
+				for (boolean open : new boolean[] {false, true}) {
+					for (boolean auto : new boolean[] {false, true}) {
+						for (boolean terrain : new boolean[] {false, true}) {
+							all.add(new Options(skill, open, auto, terrain));
+						}
+					}
+				}
+			}
+			return all;
+		}
+
+		/** A level id read back; null if it is not one. The old {@code reborn} and {@code reborn_tweak} are read too. */
+		public static Options parse(String id) {
+			if ("reborn".equals(id)) {
+				return new Options("best", false, false, false);
+			}
+			if ("reborn_tweak".equals(id)) {
+				return new Options("best", false, true, false);
+			}
+			for (Options options : all()) {
+				if (options.id().equals(id)) {
+					return options;
+				}
+			}
+			return null;
+		}
+	}
+
+	public RebornBattleAI(boolean debug, Options options) {
+		this.debug = debug;
+		this.options = options;
+	}
+
+	/** Auto lead: the expert's choice against the opponent's team; first lead, as in the game, its first Pokémon. */
 	@Override
 	public List<BattlePokemon> orderTeam(List<BattlePokemon> own, List<BattlePokemon> opponents) {
-		return picksLead ? new ExpertBattleAI(false).leadFirst(own, opponents) : own;
+		return options.autoLead() ? new ExpertBattleAI(false).leadFirst(own, opponents) : own;
 	}
 
 	@Override
@@ -195,7 +253,36 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 	}
 
 	public RebornBattleAI(boolean debug) {
-		this.debug = debug;
+		this(debug, new Options("best", false, false, false));
+	}
+
+	/** What it believes of an opposing Pokémon: the real one when the team is open, else Smogon's usual set. */
+	private Mon knowledge(BattlePokemon pokemon) {
+		return options.open() ? ExpertBattleAI.own(pokemon) : ExpertBattleAI.belief(pokemon);
+	}
+
+	/** Reborn's {@code getAIKnownParty}: an opposing Pokémon it has seen (every one when the team is open). */
+	private boolean known(BattlePokemon pokemon) {
+		return options.open() || memory.containsKey(pokemon.getUuid()) || entered.containsKey(pokemon.getUuid());
+	}
+
+	/** League Reborn's field as Reborn's {@code @battle.FE} ("" for none), when the AI takes fields into account. */
+	private String fe() {
+		return options.terrain() ? rebornField : "";
+	}
+
+	/** {@code @battle.FE == :X} for any of the given League Reborn field ids. */
+	private boolean fe(String... fields) {
+		String now = fe();
+		if (now.isEmpty()) {
+			return false;
+		}
+		for (String field : fields) {
+			if (field.equals(now)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	@Override
@@ -250,6 +337,7 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 				if (uuid != null) {
 					memory.computeIfAbsent(uuid, key -> new HashSet<>()).add(value);
 					lastMove.put(uuid, value);
+					previousMove = value;
 					charging.remove(uuid);
 					// Destiny Bond lasts until its user moves again; a recharge is spent.
 					if (volatiles.containsKey(uuid)) {
@@ -312,14 +400,39 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 				String field = parts.length > 2 ? ExpertBattleAI.id(parts[2].replaceFirst("^move: ", "")) : "";
 				if (field.equals("trickroom")) {
 					trickRoom = true;
+				} else if (field.equals("gravity")) {
+					gravity = true;
+				} else if (field.equals("watersport")) {
+					waterSport = true;
+				} else if (field.equals("mudsport")) {
+					mudSport = true;
 				} else if (field.endsWith("terrain")) {
 					terrain = field;
+				}
+			}
+			case "-leaguereborn" -> {
+				// |-leaguereborn|start|<field> and |-leaguereborn|field|<field>|<turns> ("indoor": no field).
+				if (parts.length > 3 && (parts[2].equals("start") || parts[2].equals("field"))) {
+					rebornField = parts[3].strip().equals("indoor") ? "" : parts[3].strip();
+					rebornTurns = 0;
+					if (parts[2].equals("field") && parts.length > 4) {
+						try {
+							rebornTurns = Integer.parseInt(parts[4].strip());
+						} catch (NumberFormatException ignored) {
+						}
+					}
 				}
 			}
 			case "-fieldend" -> {
 				String field = parts.length > 2 ? ExpertBattleAI.id(parts[2].replaceFirst("^move: ", "")) : "";
 				if (field.equals("trickroom")) {
 					trickRoom = false;
+				} else if (field.equals("gravity")) {
+					gravity = false;
+				} else if (field.equals("watersport")) {
+					waterSport = false;
+				} else if (field.equals("mudsport")) {
+					mudSport = false;
 				} else if (field.endsWith("terrain")) {
 					terrain = "";
 				}
@@ -381,6 +494,22 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 			mv.physical = user.mon.stat(Stats.ATTACK) > user.mon.stat(Stats.SPECIAL_ATTACK);
 			mv.power = user.mon.level >= 40 ? 80 : Math.max(2 * user.mon.level, 40);
 			mv.accuracy = 100;
+			return mv;
+		}
+
+		Mv copy() {
+			Mv mv = new Mv();
+			mv.template = template;
+			mv.id = id;
+			mv.type = type;
+			mv.physical = physical;
+			mv.status = status;
+			mv.power = power;
+			mv.priority = priority;
+			mv.accuracy = accuracy;
+			mv.slot = slot;
+			mv.disabled = disabled;
+			mv.pp = pp;
 			return mv;
 		}
 
@@ -480,6 +609,19 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 			return speed;
 		}
 
+		String species() {
+			return ExpertBattleAI.id(battler.getEffectedPokemon().getSpecies().getName());
+		}
+
+		/** Reborn's {@code isAirborne?}. */
+		boolean airborne() {
+			if (item().equals("ironball") && !fe("deepearth") || has("ingrain") || has("smackdown") || gravity) {
+				return false;
+			}
+			return hasType("flying") && !has("roost") || ability().equals("levitate") || item().equals("airballoon") && itemWorks(this)
+					|| has("magnetrise") || has("telekinesis");
+		}
+
 		boolean grounded() {
 			return !hasType("flying") && !ability().equals("levitate") && !item().equals("airballoon") && !has("magnetrise");
 		}
@@ -494,7 +636,7 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 		b.battler = pokemon;
 		b.ours = ours;
 		b.partyIndex = partyIndex;
-		Mon mon = ours ? ExpertBattleAI.own(pokemon) : ExpertBattleAI.belief(pokemon);
+		Mon mon = ours ? ExpertBattleAI.own(pokemon) : knowledge(pokemon);
 		UUID uuid = pokemon.getUuid();
 		if (!ours) {
 			if (revealedItem.containsKey(uuid)) {
@@ -536,6 +678,9 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 	/** Reborn's {@code getAIMemory}: the moves seen (its own moves for one of ours). */
 	private List<Mv> memoryOf(B b) {
 		if (b.ours) {
+			return b.moves;
+		}
+		if (options.open()) {
 			return b.moves;
 		}
 		List<Mv> seen = new ArrayList<>();
@@ -646,133 +791,1517 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 		return MOLD_BREAKERS.contains(b.ability());
 	}
 
-	/** Reborn's {@code pbTypeModNoMessages}, as a multiplier (0 immune). */
+	// ---- Lot 1 (2026-11-20): League Reborn's fields in damage, accuracy and effectiveness (fields.json via fe()).
+
+	private static final Set<String> SPECIAL_TYPES = Set.of("fire", "water", "grass", "electric", "ice", "psychic", "dragon", "dark");
+	private static final Set<String> BITE = Set.of("bite", "crunch", "thunderfang", "firefang", "icefang", "poisonfang", "hyperfang",
+			"psychicfangs", "fishiousrend");
+	private static final Set<String> SHARP = Set.of("aircutter", "airslash", "aquacutter", "behemothblade", "bitterblade", "ceaselessedge",
+			"crosspoison", "cut", "furycutter", "kowtowcleave", "leafblade", "mightycleave", "nightslash", "psychocut", "razorshell",
+			"sacredsword", "secretsword", "slash", "solarblade", "stoneaxe", "tachyoncutter", "xscissor");
+	private static final Set<String> PULSE = Set.of("aurasphere", "dragonpulse", "darkpulse", "waterpulse", "originpulse", "terrainpulse");
+	private static final Set<String> WIND = Set.of("ominouswind", "icywind", "silverwind", "twister", "razorwind", "fairywind", "gust");
+	private static final Set<String> MIRROR_MOVES = Set.of("chargebeam", "solarbeam", "psybeam", "triattack", "bubblebeam", "hyperbeam",
+			"icebeam", "originpulse", "moongeistbeam", "fleurcannon");
+	private static final Set<String> BLINDING = Set.of("aurorabeam", "signalbeam", "flashcannon", "lusterpurge", "dazzlinggleam",
+			"technoblast", "doomdummy", "prismaticlaser", "photongeyser", "lightthatburnsthesky");
+	private static final Set<String> STRIKER = Set.of("strength", "woodhammer", "dualchop", "heatcrash", "skydrop", "bulldoze", "pound",
+			"iciclecrash", "bodyslam", "stomp", "slam", "gigaimpact", "smackdown", "irontail", "meteormash", "dragonrush", "crabhammer",
+			"bounce", "heavyslam", "magnitude", "earthquake", "stompingtantrum", "brutalswing", "highhorsepower", "icehammer",
+			"dragonhammer", "blazekick", "continentalcrush");
+	private static final Set<String> CHESS_MOVES = Set.of("strength", "ancientpower", "psychic", "continentalcrush", "secretpower",
+			"shatteredpsyche");
+	private static final Set<String> MUD_MOVES = Set.of("mudslap", "mudbomb", "mudbarrage", "mudshot", "thousandwaves");
+	private static final Map<String, List<String>> TYPE_ITEMS = Map.ofEntries(Map.entry("normal", List.of("silkscarf")),
+			Map.entry("fighting", List.of("blackbelt", "fistplate")), Map.entry("flying", List.of("sharpbeak", "skyplate")),
+			Map.entry("poison", List.of("poisonbarb", "toxicplate")), Map.entry("ground", List.of("softsand", "earthplate")),
+			Map.entry("rock", List.of("hardstone", "stoneplate", "rockincense")), Map.entry("bug", List.of("silverpowder", "insectplate")),
+			Map.entry("ghost", List.of("spelltag", "spookyplate")), Map.entry("steel", List.of("metalcoat", "ironplate")),
+			Map.entry("fire", List.of("charcoal", "flameplate")),
+			Map.entry("water", List.of("mysticwater", "splashplate", "seaincense", "waveincense")),
+			Map.entry("grass", List.of("miracleseed", "meadowplate", "roseincense")), Map.entry("electric", List.of("magnet", "zapplate")),
+			Map.entry("psychic", List.of("twistedspoon", "mindplate", "oddincense")),
+			Map.entry("ice", List.of("nevermeltice", "icicleplate")), Map.entry("dragon", List.of("dragonfang", "dracoplate")),
+			Map.entry("dark", List.of("blackglasses", "dreadplate")), Map.entry("fairy", List.of("pixieplate")));
+	private static final Map<String, String> RESIST_BERRIES = Map.ofEntries(Map.entry("chopleberry", "fighting"),
+			Map.entry("cobaberry", "flying"), Map.entry("kebiaberry", "poison"), Map.entry("shucaberry", "ground"),
+			Map.entry("chartiberry", "rock"), Map.entry("tangaberry", "bug"), Map.entry("kasibberry", "ghost"),
+			Map.entry("babiriberry", "steel"), Map.entry("occaberry", "fire"), Map.entry("passhoberry", "water"),
+			Map.entry("rindoberry", "grass"), Map.entry("wacanberry", "electric"), Map.entry("payapaberry", "psychic"),
+			Map.entry("yacheberry", "ice"), Map.entry("habanberry", "dragon"), Map.entry("colburberry", "dark"),
+			Map.entry("roseliberry", "fairy"));
+
+	private static double rnd(double value) {
+		return Math.floor(value + 0.5);
+	}
+
+	private static String lower(ElementalType type) {
+		return type.getName().toLowerCase(Locale.ROOT);
+	}
+
+	private static boolean flag(String id, String flag) {
+		com.google.gson.JsonObject entry = rebornMoves().get(id);
+		return entry != null && entry.has(flag);
+	}
+
+	/** Reborn's {@code @battle.pbWeather}: none under water and in the New World. */
+	private String weatherNow() {
+		return fe("underwater", "newworld") ? "" : weather;
+	}
+
+	private boolean isSun() {
+		return weatherNow().equals("sunnyday") || weatherNow().equals("desolateland");
+	}
+
+	private boolean isRain() {
+		return weatherNow().equals("raindance") || weatherNow().equals("primordialsea");
+	}
+
+	private boolean isHail() {
+		return weatherNow().equals("hail") || weatherNow().equals("snow");
+	}
+
+	private boolean sandstorm() {
+		return weatherNow().equals("sandstorm");
+	}
+
+	private boolean strongWinds() {
+		return weatherNow().equals("deltastream");
+	}
+
+	/** {@code ProgressiveFieldCheck(PBFields::FLOWERGARDEN, from, to)}. */
+	private boolean flower(int from, int to) {
+		String now = fe();
+		if (!now.startsWith("flowergarden") || now.length() != 13) {
+			return false;
+		}
+		int stage = now.charAt(12) - '0';
+		return stage >= from && stage <= to;
+	}
+
+	private boolean flower() {
+		return flower(1, 5);
+	}
+
+	private boolean itemWorks(B b) {
+		return !b.ability().equals("klutz") && !b.has("embargo");
+	}
+
+	private boolean special(Mv move, String type) {
+		if (move.status) {
+			return false;
+		}
+		return fe("glitch") ? SPECIAL_TYPES.contains(type) : !move.physical;
+	}
+
+	private boolean physical(Mv move, String type) {
+		if (move.status) {
+			return false;
+		}
+		return fe("glitch") ? !SPECIAL_TYPES.contains(type) : move.physical;
+	}
+
+	/** {@code pbHitsSpecialStat?}: Psyshock and its kind hit the physical stat. */
+	private boolean hitsSpecialStat(Mv move, String type) {
+		if (function(move.id) == 0x122 || move.id.equals("psyshock") || move.id.equals("psystrike") || move.id.equals("secretsword")) {
+			return false;
+		}
+		return special(move, type);
+	}
+
+	private boolean hitsPhysicalStat(Mv move, String type) {
+		if (function(move.id) == 0x122 || move.id.equals("psyshock") || move.id.equals("psystrike") || move.id.equals("secretsword")) {
+			return true;
+		}
+		return physical(move, type);
+	}
+
+	// -- fields.json
+
+	private com.google.gson.JsonObject fieldPart(String part, String key) {
+		if (fe().isEmpty()) {
+			return null;
+		}
+		com.google.gson.JsonObject data = com.mystaria.events.reborn.LeagueReborn.fieldData(fe());
+		if (data == null || !data.has(part) || !data.get(part).isJsonObject()) {
+			return null;
+		}
+		com.google.gson.JsonObject table = data.getAsJsonObject(part);
+		return table.has(key) && table.get(key).isJsonObject() ? table.getAsJsonObject(key) : null;
+	}
+
+	/** {@code @battle.field.moveData}. */
+	private com.google.gson.JsonObject fieldMove(String id) {
+		return fieldPart("moves", id);
+	}
+
+	/** {@code @battle.field.typeData}. */
+	private com.google.gson.JsonObject fieldType(String type) {
+		return fieldPart("types", Character.toUpperCase(type.charAt(0)) + type.substring(1));
+	}
+
+	/** The field's named conditions (engine.js CONDITIONS). */
+	private boolean fieldCondition(String name, B attacker, B defender, Mv move, String type) {
+		return switch (name) {
+			case "attackerGrounded" -> !attacker.airborne();
+			case "targetGrounded" -> defender == null || !defender.airborne();
+			case "special" -> special(move, type);
+			case "nonContact" -> !move.contact();
+			case "notScaldOrSteamEruption" -> !move.id.equals("scald") && !move.id.equals("steameruption");
+			case "ignite" -> !waterSport && !isRain();
+			// Reborn: the field counters and the previous field are not followed (not ported): a move that needs a second hit
+			// ("counterAbove1") counts only when it adds 2, and "backupIsWater" never holds.
+			case "counterAbove1", "backupIsWater", "never" -> false;
+			default -> true;
+		};
+	}
+
+	/** Reborn's {@code moveFieldBoost}. */
+	private double moveFieldBoost(Mv move) {
+		com.google.gson.JsonObject data = fieldMove(move.id);
+		if (data == null || !data.has("mult")) {
+			return 1;
+		}
+		if (fe("starlight") && !weatherNow().isEmpty() && !strongWinds()) {
+			return 1;
+		}
+		return data.get("mult").getAsDouble();
+	}
+
+	/** Reborn's {@code typeFieldBoost}. */
+	private double typeFieldBoost(String type, B attacker, B defender, Mv move) {
+		com.google.gson.JsonObject data = fieldType(type);
+		if (data == null || !data.has("mult")) {
+			return 1;
+		}
+		if (fe("starlight") && !weatherNow().isEmpty() && !strongWinds()) {
+			return 1;
+		}
+		if (data.has("cond") && !fieldCondition(data.get("cond").getAsString(), attacker, defender, move, type)) {
+			return 1;
+		}
+		return data.get("mult").getAsDouble();
+	}
+
+	/** Reborn's {@code fieldDefenseBoost} (Reborn's fields). */
+	private double fieldDefenseBoost(String type, B target, Mv move) {
+		double mult = 1;
+		switch (fe()) {
+			case "misty" -> mult *= hitsSpecialStat(move, type) && target.hasType("fairy") ? 1.5 : 1;
+			case "darkcrystalcavern" -> {
+				mult *= target.hasType("dark") || target.hasType("ghost") ? 1.5 : 1;
+				mult *= target.ability().equals("prismarmor") ? 1.33 : 1;
+			}
+			case "rainbow", "crystalcavern" -> mult *= target.ability().equals("prismarmor") ? 1.33 : 1;
+			case "dragonsden" -> mult *= target.hasType("dragon") ? 1.3 : 1;
+			case "newworld" -> mult *= target.airborne() ? 0.9 : 1;
+			case "snowymountain", "icy" -> mult *= hitsPhysicalStat(move, type) && target.hasType("ice") && isHail() ? 1.5 : 1;
+			case "desert" -> mult *= hitsSpecialStat(move, type) && target.hasType("ground") ? 1.5 : 1;
+			default -> {
+			}
+		}
+		return mult;
+	}
+
+	/** Reborn's {@code fieldTypeChange} (return_type): the type a field adds to the move, or null. */
+	private String fieldAddedType(Mv move, B attacker, String type) {
+		String added = null;
+		switch (fe()) {
+			// Reborn: Rainbow's random Normal special type and Crystal Cavern's colour roll (not ported: random).
+			case "corrosivemist" -> added = type.equals("flying") && !physical(move, type) ? "poison" : null;
+			case "shortcircuit" -> added = type.equals("steel") && attacker.ability().equals("steelworker") ? "electric" : null;
+			default -> {
+			}
+		}
+		if (added == null) {
+			com.google.gson.JsonObject data = fieldMove(move.id);
+			if (data != null && data.has("type")) {
+				added = data.get("type").getAsString().toLowerCase(Locale.ROOT);
+			}
+		}
+		if (added == null) {
+			com.google.gson.JsonObject data = fieldType(type);
+			if (data != null && data.has("type")) {
+				added = data.get("type").getAsString().toLowerCase(Locale.ROOT);
+			}
+		}
+		return added;
+	}
+
+	/** Reborn's {@code pbType}: the type the move really has for this user (field, ability). */
+	private String moveType(Mv move, B attacker, boolean zMove) {
+		String type = lower(move.type);
+		switch (fe()) {
+			case "ashenbeach" -> type = move.id.equals("strength") ? "fighting" : type;
+			case "glitch" -> type = Set.of("dark", "steel", "fairy").contains(type) ? "normal" : type;
+			case "murkwatersurface" -> type = MUD_MOVES.contains(move.id) ? "water" : type;
+			case "fairytale" -> type = Set.of("sacredsword", "cut", "slash", "secretsword").contains(move.id) ? "steel" : type;
+			case "starlight" -> type = move.id.equals("solarbeam") || move.id.equals("solarblade") ? "fairy" : type;
+			default -> {
+			}
+		}
+		if (!zMove) {
+			switch (attacker.ability()) {
+				case "normalize" -> type = "normal";
+				case "pixilate" -> type = type.equals("normal") && !fe("glitch") ? "fairy" : type;
+				case "aerilate" -> type = type.equals("normal") ? "flying" : type;
+				case "galvanize" -> type = type.equals("normal") ? "electric" : type;
+				case "refrigerate" -> type = type.equals("normal") ? "ice" : type;
+				case "duskilate" -> type = type.equals("normal") && !fe("glitch") ? "dark" : type;
+				case "liquidvoice" -> type = move.sound() ? (fe("icy") ? "ice" : "water") : type;
+				default -> {
+				}
+			}
+		}
+		if (attacker.has("electrify")) {
+			type = "electric";
+		}
+		return type;
+	}
+
+	/** Reborn's {@code pbChangeMove}: Weather Ball, Terrain Pulse and Nature Power become the move they really are. */
+	private Mv changeMove(Mv move, B attacker) {
+		if (!Set.of("weatherball", "terrainpulse", "naturepower").contains(move.id)) {
+			return move;
+		}
+		Mv changed = move.copy();
+		switch (move.id) {
+			case "weatherball" -> {
+				String type = "normal";
+				if (isSun() && !attacker.item().equals("utilityumbrella")) {
+					type = "fire";
+				}
+				if (isRain() && !attacker.item().equals("utilityumbrella")) {
+					type = "water";
+				}
+				if (sandstorm()) {
+					type = "rock";
+				}
+				if (isHail()) {
+					type = "ice";
+				}
+				ElementalType elemental = ElementalTypes.get(type);
+				if (elemental != null) {
+					changed.type = elemental;
+				}
+			}
+			case "terrainpulse" -> {
+				String key = options.terrain() ? (fe().isEmpty() ? "indoor" : fe()) : null;
+				com.google.gson.JsonObject data = key == null ? null : com.mystaria.events.reborn.LeagueReborn.fieldData(key);
+				ElementalType elemental = data != null && data.has("mimicry") ? ElementalTypes.get(data.get("mimicry").getAsString().toLowerCase(Locale.ROOT)) : null;
+				if (elemental != null) {
+					changed.type = elemental;
+				}
+			}
+			default -> {
+				// Nature Power: the field's own move (Reborn: only with the terrain setting; the indoor one is Tri Attack).
+				String key = options.terrain() ? (fe().isEmpty() ? "indoor" : fe()) : null;
+				com.google.gson.JsonObject data = key == null ? null : com.mystaria.events.reborn.LeagueReborn.fieldData(key);
+				MoveTemplate template = data != null && data.has("naturePower")
+						? com.cobblemon.mod.common.api.moves.Moves.getByName(data.get("naturePower").getAsString()) : null;
+				if (template != null) {
+					Mv real = Mv.of(template);
+					real.pp = move.pp;
+					if (attacker.ability().equals("prankster")) {
+						real.priority = 1;
+					}
+					return real;
+				}
+			}
+		}
+		return changed;
+	}
+
+	/** Reborn's {@code moveSuccessful?}: a priority move blocked by Psychic Terrain, Dazzling and the like. */
+	private boolean moveSuccessful(Mv move, B attacker, B defender) {
+		if (!isPriorityMove(move, attacker)) {
+			return true;
+		}
+		if (fe("psyterrain") && !defender.airborne()) {
+			return false;
+		}
+		if (defender.ability().equals("dazzling") || defender.ability().equals("queenlymajesty")
+				|| defender.ability().equals("mirrorarmor") && fe("starlight")) {
+			return false;
+		}
+		return fe("bewitched") || !attacker.ability().equals("prankster") || !defender.hasType("dark") || !move.status;
+	}
+
+	/** Reborn's {@code priorityCheck} > 0 ({@code pbIsPriorityMoveAI}). */
+	private boolean isPriorityMove(Mv move, B attacker) {
+		if ((move.id.equals("fakeout") || move.id.equals("firstimpression")) && attacker.turncount() != 0) {
+			return false;
+		}
+		int priority = move.priority;
+		if (move.id.equals("grassyglide") && fe("grassy")) {
+			priority++;
+		}
+		if (attacker.ability().equals("prankster") && move.status) {
+			priority++;
+		}
+		if (attacker.ability().equals("galewings") && lower(move.type).equals("flying") && (attacker.hp >= attacker.maxHp || fe("sky")
+				|| fe("mountain", "snowymountain") && strongWinds())) {
+			priority++;
+		}
+		if (attacker.ability().equals("triage") && HEALING.contains(move.id)) {
+			priority += 3;
+		}
+		return priority > 0;
+	}
+
+	/** Reborn's {@code canGroundMoveHit?}. */
+	private boolean canGroundMoveHit(B battler) {
+		if (battler.item().equals("ironball") && !fe("deepearth")) {
+			return true;
+		}
+		if (battler.has("ingrain") || battler.has("smackdown")) {
+			return true;
+		}
+		if (gravity || fe("cave")) {
+			return true;
+		}
+		if (battler.hasType("flying") && !battler.has("roost") && !fe("inverse")) {
+			return false;
+		}
+		if (battler.ability().equals("levitate")) {
+			return false;
+		}
+		if (battler.item().equals("airballoon") && itemWorks(battler)) {
+			return false;
+		}
+		return !battler.has("magnetrise") && !battler.has("telekinesis");
+	}
+
+	// -- type effectiveness
+
+	/** One attacking type against one defending type, from Cobblemon's chart ("qmarks" and unknown ones are neutral). */
+	private static double chart(String attacking, String defending) {
+		ElementalType atk = ElementalTypes.get(attacking);
+		ElementalType def = ElementalTypes.get(defending);
+		if (atk == null || def == null) {
+			return 1;
+		}
+		return com.cobblemon.mod.common.battles.ai.strongBattleAI.AIUtility.INSTANCE.getDamageMultiplier(atk, def);
+	}
+
+	/** The types a Pokémon defends with: its Tera type alone, else its own, minus a roosted Flying / burnt-out Fire. */
+	private List<String> defendingTypes(B defender) {
+		String tera = defender.mon.teraType;
+		if (tera != null && !tera.equals("stellar")) {
+			return List.of(tera);
+		}
+		List<String> types = new ArrayList<>(defender.mon.types);
+		if (defender.has("roost")) {
+			types.remove("flying");
+		}
+		if (defender.has("burnup")) {
+			types.remove("fire");
+		}
+		return types;
+	}
+
+	/** Reborn's {@code pbTypeModifier} (+ {@code irregularTypeMods}) as a multiplier: the chart and what the fields change in it. */
+	private double typeModifier(String atype, B attacker, B defender, Mv move) {
+		if (atype.equals("ground") && defender.hasType("flying") && defender.item().equals("ironball")) {
+			return 1;
+		}
+		List<String> types = defendingTypes(defender);
+		double product = 1;
+		boolean inverse = fe("inverse");
+		for (String otype : types) {
+			double mod = chart(atype, otype);
+			switch (fe()) {
+				case "holy" -> mod = (otype.equals("dark") || otype.equals("ghost")) && atype.equals("normal") ? 2 : mod;
+				case "underwater" -> mod = otype.equals("water") && atype.equals("water") ? 1 : mod;
+				case "fairytale" -> mod = otype.equals("dragon") && atype.equals("steel") ? 2 : mod;
+				case "glitch" -> {
+					mod = atype.equals("dragon") ? 1 : mod;
+					mod = atype.equals("ghost") && otype.equals("psychic") ? 0 : mod;
+					mod = atype.equals("bug") && otype.equals("poison") ? 2 : mod;
+					mod = atype.equals("poison") && otype.equals("bug") ? 2 : mod;
+					mod = atype.equals("ice") && otype.equals("fire") ? 1 : mod;
+				}
+				default -> {
+				}
+			}
+			if ((fe("forest") || flower(2, 5)) && otype.equals("grass") && move.id.equals("cut")) {
+				mod = 2;
+			}
+			if ((defender.has("ingrain") || defender.has("smackdown") || gravity || fe("cave") || move.id.equals("thousandarrows"))
+					&& otype.equals("flying") && atype.equals("ground")) {
+				mod = 1;
+			}
+			if ((attacker.ability().equals("scrappy") || defender.has("foresight")) && otype.equals("ghost")
+					&& (atype.equals("normal") || atype.equals("fighting"))) {
+				mod = 1;
+			}
+			if (defender.has("miracleeye") && otype.equals("dark") && atype.equals("psychic")) {
+				mod = 1;
+			}
+			if (defender.item().equals("ringtarget") && mod == 0) {
+				mod = 1;
+			}
+			if (inverse) {
+				mod = mod == 0 ? 2 : 1 / mod;
+			}
+			boolean unmolded = !moldBreaker(attacker);
+			if (strongWinds() && otype.equals("flying") && mod > 1) {
+				mod = 1;
+			}
+			if (flower(4, 5) && otype.equals("grass") && mod > 1) {
+				mod = 1;
+			}
+			if (fe("snowymountain") && otype.equals("ice") && defender.ability().equals("icescales") && unmolded && mod > 1) {
+				mod = 1;
+			}
+			if (fe("dragonsden") && otype.equals("dragon") && defender.ability().equals("multiscale") && unmolded && mod > 1) {
+				mod = 1;
+			}
+			// Effects that ignore Inverse battles entirely.
+			if (move.id.equals("freezedry") && otype.equals("water")) {
+				mod = 2;
+			}
+			if (move.id.equals("venamskiss") && otype.equals("steel")) {
+				mod = 2;
+			}
+			product *= mod;
+		}
+		if (atype.equals("fire") && defender.has("tarshot")) {
+			product *= 2;
+		}
+		return product;
+	}
+
+	/** Reborn's {@code pbTypeModNoMessages}, as a multiplier (0 immune or absorbed). */
 	private double typeMod(Mv move, B attacker, B defender) {
-		Mon target = defender.mon;
-		if (moldBreaker(attacker)) {
-			String ability = target.ability;
-			target.ability = "";
-			double value = ExpertBattleAI.effectiveness(move.type, target, null);
-			target.ability = ability;
-			return value;
+		String type = moveType(move, attacker, false);
+		List<String> second = new ArrayList<>();
+		if (move.id.equals("flyingpress")) {
+			second.add("flying");
 		}
-		if (move.type.getName().equalsIgnoreCase("ground") && defender.has("magnetrise")) {
+		String added = fieldAddedType(move, attacker, type);
+		if (added != null) {
+			second.add(added);
+		}
+		String ability = defender.ability();
+		boolean moldBreaker = moldBreaker(attacker);
+		boolean healBlock = defender.has("healblock");
+		if (!moldBreaker) {
+			switch (ability) {
+				case "sapsipper" -> {
+					if (type.equals("grass") || second.contains("grass")) {
+						return 0;
+					}
+				}
+				case "levitate" -> {
+					if ((type.equals("ground") || second.contains("ground")) && !fe("cave") && !defender.item().equals("ironball") && !gravity) {
+						return 0;
+					}
+				}
+				case "stormdrain" -> {
+					if (type.equals("water") || second.contains("water")) {
+						return 0;
+					}
+				}
+				case "lightningrod", "motordrive" -> {
+					if (type.equals("electric") || second.contains("electric")) {
+						return 0;
+					}
+				}
+				case "dryskin", "waterabsorb" -> {
+					if (type.equals("water") || second.contains("water") && !healBlock) {
+						return 0;
+					}
+				}
+				case "voltabsorb" -> {
+					if (type.equals("electric") || second.contains("electric") && !healBlock) {
+						return 0;
+					}
+				}
+				case "bulletproof" -> {
+					if (BULLET.contains(move.id)) {
+						return 0;
+					}
+				}
+				case "flashfire" -> {
+					if (type.equals("fire") || second.contains("fire")) {
+						return 0;
+					}
+				}
+				case "magmaarmor" -> {
+					// Reborn: Dragon's Den / Infernal / Volcanic Top only ({@code fe} knows none of the last two).
+					if ((type.equals("fire") || second.contains("fire")) && fe("dragonsden")) {
+						return 0;
+					}
+				}
+				default -> {
+					// What Cobblemon's table knows beyond Reborn's list (Earth Eater, Well-Baked Body...).
+					ElementalType immune = com.cobblemon.mod.common.battles.ai.strongBattleAI.AIUtility.INSTANCE.getTypeImmuneAbilities().get(ability);
+					if (immune != null && lower(immune).equals(type) && !ability.equals("levitate")) {
+						return 0;
+					}
+				}
+			}
+		}
+		if (fe("rocky") && (defender.has("substitute") || defender.stages[6] > 0) && BULLET.contains(move.id)) {
 			return 0;
 		}
-		return ExpertBattleAI.effectiveness(move.type, target, null);
+		if (fe("watersurface", "murkwatersurface") && (type.equals("ground") || second.contains("ground"))) {
+			return 0;
+		}
+		// Air Balloon, Magnet Rise and Telekinesis against Ground (Reborn: canGroundMoveHit?, without the ability part).
+		if (type.equals("ground") && !move.id.equals("thousandarrows") && (defender.item().equals("airballoon") || defender.has("magnetrise")
+				|| defender.has("telekinesis")) && !gravity && !fe("cave") && !defender.item().equals("ironball") && !defender.has("ingrain")
+				&& !defender.has("smackdown")) {
+			return 0;
+		}
+		double typemod = typeModifier(type, attacker, defender, move);
+		if (move.id.equals("flyingpress")) {
+			typemod *= typeModifier("flying", attacker, defender, move);
+		}
+		// Field Effect type changes: the added type counts as a second type of the move.
+		if (added != null) {
+			// Reborn works in quarters of the neutral value and rounds the product up.
+			typemod = Math.ceil(typemod * typeModifier(added, attacker, defender, move) * 4) / 4;
+		}
+		if (defender.ability().equals("wonderguard") && !moldBreaker && typemod <= 1) {
+			return 0;
+		}
+		if (typemod == 0 && function(move.id) == 0x111) {
+			return 0.25;
+		}
+		return typemod;
 	}
 
-	/**
-	 * Reborn's {@code pbRoughDamage} at its best skill: stat stages, burn, screens, weather and the roll — the minimum
-	 * for the AI's own attacks, the maximum for the opponent's.
-	 */
-	private double roughDamage(Mv move, B attacker, B defender) {
-		return roughDamage(move, attacker, defender, 0);
-	}
+	// -- accuracy
 
-	private double roughDamage(Mv move, B attacker, B defender, double zPower) {
-		if (move.status || attacker.hp <= 0 || defender.hp <= 0) {
-			return 0;
-		}
-		if (move.pp == 0 && zPower == 0) {
-			return 0;
-		}
-		if (typeMod(move, attacker, defender) == 0) {
-			return 0;
-		}
-		double damage = ExpertBattleAI.rawDamage(attacker.mon, defender.mon, move.id, move.type, move.physical, move.power,
-				attacker.mon.teraType, zPower, null);
-		boolean targetsDefence = move.physical || move.id.equals("psyshock") || move.id.equals("psystrike") || move.id.equals("secretsword");
-		int attackStage = move.id.equals("foulplay") ? defender.stages[0] : move.id.equals("bodypress") ? attacker.stages[1]
-				: attacker.stages[move.physical ? 0 : 2];
-		int defenceStage = defender.stages[targetsDefence ? 1 : 3];
-		if (defender.ability().equals("unaware") && !moldBreaker(attacker)) {
-			attackStage = 0;
-		}
-		if (attacker.ability().equals("unaware")) {
-			defenceStage = 0;
-		}
-		damage *= stageMul(attackStage) / stageMul(defenceStage);
-		if (move.physical && attacker.status().equals("brn") && !attacker.ability().equals("guts") && !move.id.equals("facade")) {
-			damage *= 0.5;
-		}
-		Map<String, Integer> screens = conditions(defender.ours);
-		if (!move.id.equals("brickbreak") && !move.id.equals("psychicfangs") && !attacker.ability().equals("infiltrator")
-				&& (screens.containsKey("auroraveil") || move.physical && screens.containsKey("reflect")
-						|| !move.physical && screens.containsKey("lightscreen"))) {
-			damage *= 0.5;
-		}
-		String type = move.type.getName().toLowerCase(Locale.ROOT);
-		if (weather.equals("raindance") || weather.equals("primordialsea")) {
-			damage *= type.equals("water") ? 1.5 : type.equals("fire") ? 0.5 : 1;
-		} else if (weather.equals("sunnyday") || weather.equals("desolateland")) {
-			damage *= type.equals("fire") ? 1.5 : type.equals("water") ? 0.5 : 1;
-		}
-		if ((defender.ability().equals("multiscale") || defender.ability().equals("shadowshield")) && defender.hp >= defender.maxHp
-				&& !moldBreaker(attacker)) {
-			damage *= 0.5;
-		}
-		damage *= attacker.ours ? 0.85 : 1.0;
-		if (defender.has("substitute") && !move.sound() && !attacker.ability().equals("infiltrator")) {
-			damage = Math.min(damage, defender.maxHp / 4);
-		}
-		return Math.floor(damage);
-	}
-
-	/** Reborn's {@code pbRoughAccuracy} (no field). */
+	/** Reborn's {@code pbRoughAccuracy}. */
 	private double roughAccuracy(Mv move, B attacker, B defender) {
-		if (attacker.ability().equals("noguard") || defender.ability().equals("noguard")) {
+		if (attacker.ability().equals("noguard") || defender.ability().equals("noguard")
+				|| attacker.ability().equals("fairyaura") && fe("fairytale")) {
 			return 100;
 		}
-		if (move.accuracy == 0) {
+		int function = function(move.id);
+		if (move.accuracy == 0 && function != 0x111) {
 			return 100;
 		}
-		if (move.id.equals("blizzard") && (weather.equals("hail") || weather.equals("snow"))
-				|| (move.id.equals("thunder") || move.id.equals("hurricane")) && weather.equals("raindance")
-				|| move.id.equals("toxic") && attacker.hasType("poison")) {
+		com.google.gson.JsonObject data = fieldMove(move.id);
+		if (data != null && data.has("acc") && data.get("acc").getAsDouble() == 0 && function != 0x111) {
 			return 100;
 		}
-		double base = move.accuracy;
-		if ((move.id.equals("thunder") || move.id.equals("hurricane")) && weather.equals("sunnyday")) {
-			base = 50;
+		if (function == 0xA5) {
+			return 100;
 		}
-		if (Set.of("fissure", "sheercold", "guillotine", "horndrill").contains(move.id)) {
+		if (defender.has("lockon")) {
+			return 100;
+		}
+		if (function == 0x70) {
 			if (defender.ability().equals("sturdy") || defender.mon.level > attacker.mon.level) {
 				return 0;
 			}
-			return base + attacker.mon.level - defender.mon.level;
+			return move.accuracy + attacker.mon.level - defender.mon.level;
+		}
+		if (defender.has("telekinesis")) {
+			return 100;
+		}
+		String type = lower(move.type);
+		if (function == 0x0D && isHail() || (function == 0x08 || function == 0x15) && isRain() || function == 0x08 && fe("mountain", "snowymountain")
+				|| type.equals("electric") && fe("underwater") || attacker.hasType("poison") && move.id.equals("toxic")) {
+			return 100;
+		}
+		if (defender.has("minimize") && (function == 0x10 || move.id.equals("bodyslam") || function == 0x137 || function == 0x9B || function == 0x806)) {
+			return 100;
+		}
+		if (fe("mirror") && (BLINDING.contains(move.id) || move.id.equals("mirrorshot"))) {
+			return 100;
+		}
+		if (fe("mirror") && !move.status && !move.contact() && special(move, type) && defender.stages[6] > 0) {
+			return 100;
+		}
+		double base = move.accuracy;
+		if (function == 0x111) {
+			base = 100;
+		}
+		if (data != null && data.has("acc")) {
+			base = data.get("acc").getAsDouble();
+		}
+		if (isSun() && (function == 0x08 || function == 0x15)) {
+			base = 50;
 		}
 		int accStage = defender.ability().equals("unaware") && !moldBreaker(attacker) ? 0 : attacker.stages[5];
-		int evaStage = attacker.ability().equals("unaware") || attacker.ability().equals("keeneye") ? 0 : defender.stages[6];
+		int evaStage = defender.has("foresight") || defender.has("miracleeye") || function == 0xA9
+				|| (attacker.ability().equals("unaware") || attacker.ability().equals("keeneye")) && !moldBreaker(defender) ? 0 : defender.stages[6];
 		int stage = Math.max(-6, Math.min(6, accStage - evaStage));
 		double accuracy = stage >= 0 ? (stage + 3) * 100.0 / 3 : 300.0 / (3 - stage);
+		if (gravity) {
+			accuracy *= 1.67;
+		}
 		if (attacker.ability().equals("compoundeyes")) {
 			accuracy *= 1.3;
 		}
 		if (attacker.ability().equals("victorystar")) {
 			accuracy *= 1.1;
 		}
-		if (attacker.ability().equals("hustle") && move.physical && !move.status) {
+		if (attacker.ability().equals("hustle") && !move.status && physical(move, moveType(move, attacker, false)) && !moldBreaker(defender)) {
 			accuracy *= 0.8;
 		}
-		if (defender.ability().equals("tangledfeet") && defender.has("confusion")) {
-			accuracy *= 0.5;
-		}
-		if (defender.ability().equals("sandveil") && weather.equals("sandstorm")
-				|| defender.ability().equals("snowcloak") && (weather.equals("hail") || weather.equals("snow"))) {
-			accuracy *= 0.8;
-		}
-		if (attacker.item().equals("widelens")) {
-			accuracy *= 1.1;
-		}
-		if (attacker.item().equals("zoomlens") && attacker.speed() < defender.speed()) {
-			accuracy *= 1.2;
-		}
-		if (defender.item().equals("brightpowder") || defender.item().equals("laxincense")) {
+		if (attacker.ability().equals("longreach") && fe("rocky", "forest")) {
 			accuracy *= 0.9;
 		}
-		accuracy *= base / 100;
+		// Reborn: Wonder Skin tests {@code @basedamage}, which the AI never sets (dead branch, not ported).
+		boolean unmolded = !moldBreaker(attacker);
+		if (defender.ability().equals("tangledfeet") && defender.has("confusion") && unmolded) {
+			accuracy *= 0.5;
+		}
+		if ((sandstorm() || fe("desert", "ashenbeach")) && defender.ability().equals("sandveil") && unmolded) {
+			accuracy *= 0.8;
+		}
+		if ((isHail() || fe("icy", "snowymountain")) && defender.ability().equals("snowcloak") && unmolded) {
+			accuracy *= 0.8;
+		}
+		if (itemWorks(attacker)) {
+			if (attacker.item().equals("widelens")) {
+				accuracy *= 1.1;
+			}
+			if (attacker.item().equals("zoomlens") && attacker.speed() < defender.speed()) {
+				accuracy *= 1.2;
+			}
+			if (attacker.item().equals("micleberry")
+					&& (attacker.ability().equals("gluttony") && attacker.hp <= Math.floor(attacker.maxHp / 2.0) || attacker.hp <= Math.floor(attacker.maxHp / 4.0))) {
+				accuracy *= 1.2;
+			}
+			if (defender.item().equals("brightpowder") || defender.item().equals("laxincense")) {
+				accuracy *= 0.9;
+			}
+		}
+		if (fe("ashenbeach") && Set.of("owntempo", "innerfocus", "purepower", "sandveil", "steadfast").contains(attacker.ability())
+				&& !Set.of("unnerve", "asonechilling", "asonegrim").contains(defender.ability())) {
+			accuracy = 100;
+		}
+		accuracy *= base / 100.0;
 		return Math.min(100, accuracy);
+	}
+
+	// -- damage
+
+	/** The function codes whose damage is fixed (Reborn: 0x6A..0x73, Bide, Final Gambit). */
+	private static boolean fixedDamage(int function) {
+		return function >= 0x6A && function <= 0x73 || function == 0xD4 || function == 0xE1;
+	}
+
+	private boolean multiHitFunction(int function) {
+		return function == 0xBD || function == 0xBE || function == 0xBF || function == 0xC0 || function == 0xC1 || function == 0x307
+				|| function == 0x319;
+	}
+
+	/** The function code of the two-turn move a Pokémon is in the middle of (0 when none). */
+	private int chargingFunction(B battler) {
+		String id = charging.get(battler.battler.getUuid());
+		return id == null ? 0 : function(id);
+	}
+
+	/** Reborn's {@code pbBetterBaseDamage}: the base power the function code really gives. */
+	private double betterBaseDamage(Mv move, B attacker, B defender) {
+		double base = move.power;
+		int function = function(move.id);
+		int charging = chargingFunction(defender);
+		Set<String> counters = Set.of("endeavor", "metalburst", "counter", "mirrorcoat", "bide");
+		boolean countersSeen = memoryOf(defender).stream().anyMatch(m -> counters.contains(m.id));
+		boolean nested = counterDepth > 0;
+		switch (function) {
+			case 0x12 -> {
+				return attacker.turncount() <= 1 ? base : 0;
+			}
+			case 0x6A -> {
+				return fe("rainbow") ? 140 : 20;
+			}
+			case 0x6B -> {
+				return 40;
+			}
+			case 0x6C -> {
+				if (move.id.equals("naturesmadness") && fe("grassy", "forest", "newworld")) {
+					return Math.floor(defender.hp * 0.75);
+				}
+				if (move.id.equals("naturesmadness") && fe("holy")) {
+					return Math.floor(defender.hp * 0.66);
+				}
+				return Math.floor(defender.hp / 2.0);
+			}
+			case 0x6D -> {
+				return attacker.mon.level;
+			}
+			case 0x6E -> {
+				boolean first = faster(move, null, attacker, defender);
+				if (first && attacker.hp >= defender.hp) {
+					return 0;
+				}
+				if (first) {
+					return defender.hp - attacker.hp;
+				}
+				if (!countersSeen && !nested) {
+					return defender.hp - Math.max(attacker.hp - guardedDamage(attacker, defender), 1);
+				}
+				return 20;
+			}
+			case 0x6F -> {
+				return Math.floor((attacker.mon.level + attacker.mon.level * 1.5) / 2);
+			}
+			case 0x70 -> {
+				return move.id.equals("fissure") && fe("newworld") ? 0 : defender.maxHp;
+			}
+			case 0x71, 0x72 -> {
+				double max = 60;
+				for (Mv seen : memoryOf(defender)) {
+					boolean wrongSide = function == 0x71 ? special(seen, lower(seen.type)) : physical(seen, lower(seen.type));
+					if (wrongSide || seen.power <= 1 || counters.contains(seen.id)) {
+						continue;
+					}
+					if (!nested) {
+						counterDepth++;
+						try {
+							max = Math.max(max, roughDamage(seen, defender, attacker) * 2);
+						} finally {
+							counterDepth--;
+						}
+					}
+				}
+				return max;
+			}
+			case 0x73 -> {
+				if (!countersSeen && !nested) {
+					return Math.floor(1.5 * guardedDamage(attacker, defender));
+				}
+			}
+			case 0x75, 0x12D -> {
+				if (charging == 0xCB) {
+					return base * 2;
+				}
+			}
+			case 0x76 -> {
+				if (charging == 0xCA) {
+					return base * 2;
+				}
+			}
+			case 0x77, 0x78 -> {
+				if (charging == 0xC9 || charging == 0xCC || charging == 0xCE) {
+					return base * 2;
+				}
+			}
+			case 0x79 -> {
+				if ("fusionflare".equals(previousMove)) {
+					return base * 2;
+				}
+			}
+			case 0x7A -> {
+				if ("fusionbolt".equals(previousMove)) {
+					return base * 2;
+				}
+			}
+			case 0x7B, 0x502 -> {
+				if (defender.status().equals("psn") || defender.status().equals("tox")
+						|| fe("corrosive", "corrosivemist", "wasteland", "murkwatersurface")) {
+					return base * 2;
+				}
+			}
+			case 0x7C -> {
+				if (defender.status().equals("par") && !defender.has("substitute")) {
+					return base * 2;
+				}
+			}
+			case 0x7D -> {
+				if (defender.status().equals("slp") && !defender.has("substitute")) {
+					return base * 2;
+				}
+			}
+			case 0x7E -> {
+				if (Set.of("psn", "tox", "brn", "par").contains(attacker.status())) {
+					return base * 2;
+				}
+			}
+			case 0x7F -> {
+				if (!defender.status().isEmpty()) {
+					return base * 2;
+				}
+			}
+			case 0x80 -> {
+				if (defender.hp <= Math.floor(defender.maxHp / 2.0)) {
+					return base * 2;
+				}
+			}
+			case 0x85 -> {
+				// Reborn: Retaliate needs the side's faint record (not ported).
+			}
+			case 0x86 -> {
+				if (attacker.item().isEmpty() || fe("bigtop")) {
+					return base * 2;
+				}
+			}
+			case 0x87 -> {
+				if (!weatherNow().isEmpty() || fe("rainbow")) {
+					return base * 2;
+				}
+			}
+			// Return, Frustration: Reborn's happiness is not known here (not ported): the table's power stays.
+			case 0x8B -> {
+				return Math.max(Math.floor(150 * attacker.hp / attacker.maxHp), 1);
+			}
+			case 0x8C -> {
+				return fe("deepearth") ? 120 : Math.max(Math.floor(120 * defender.hp / defender.maxHp), 1);
+			}
+			case 0x8D -> {
+				return Math.max(Math.min(Math.floor(25 * defender.speed() / Math.max(1, attacker.speed())), 150), 1);
+			}
+			case 0x8E -> {
+				int mult = 0;
+				for (int stage : new int[] {attacker.stages[0], attacker.stages[1], attacker.stages[4], attacker.stages[2], attacker.stages[3],
+						attacker.stages[5], attacker.stages[6]}) {
+					mult += Math.max(stage, 0);
+				}
+				return (move.id.equals("powertrip") && fe("frozendimension") ? 40 : 20) * (mult + 1);
+			}
+			case 0x8F -> {
+				int mult = 0;
+				for (int stage : defender.stages) {
+					mult += Math.max(stage, 0);
+				}
+				return Math.min(20 * (mult + 3), 200);
+			}
+			case 0x91 -> {
+				return base * Math.pow(2, attacker.has("furycutter") ? 1 : 0);
+			}
+			case 0x94 -> {
+				return 50;
+			}
+			case 0x95 -> {
+				double damage = 71;
+				if (charging == 0xCA) {
+					damage *= 2;
+				}
+				return damage;
+			}
+			case 0x97 -> {
+				double[] powers = {200, 80, 60, 50, 40};
+				return powers[Math.max(0, Math.min(move.pp - 1, 4))];
+			}
+			case 0x98 -> {
+				double n = Math.floor(48 * attacker.hp / attacker.maxHp);
+				return n < 2 ? 200 : n < 5 ? 150 : n < 10 ? 100 : n < 17 ? 80 : n < 33 ? 40 : 20;
+			}
+			case 0x99 -> {
+				double n = Math.floor(attacker.speed() / Math.max(1, defender.speed()));
+				return n >= 4 ? 150 : n >= 3 ? 120 : n >= 2 ? 80 : n >= 1 ? 60 : 40;
+			}
+			case 0x9A -> {
+				double weight = weight(defender) * (fe("deepearth") ? 2 : 1);
+				return weight >= 2000 ? 120 : weight >= 1000 ? 100 : weight >= 500 ? 80 : weight >= 250 ? 60 : weight >= 100 ? 40 : 20;
+			}
+			case 0x9B -> {
+				double n = Math.floor(weight(attacker) / Math.max(1, weight(defender)));
+				return n >= 5 ? 120 : n >= 4 ? 100 : n >= 3 ? 80 : n >= 2 ? 60 : 40;
+			}
+			case 0xA0 -> {
+				return base * 1.5;
+			}
+			case 0xBD, 0xBE -> {
+				return base * 2;
+			}
+			case 0xBF -> {
+				return base * 6;
+			}
+			case 0xC0, 0x307 -> {
+				return attacker.ability().equals("skilllink") ? base * 5 : Math.floor(base * 19 / 6);
+			}
+			case 0xC4 -> {
+				if (!weatherNow().isEmpty() && !isSun()) {
+					return Math.floor(base * 0.5);
+				}
+			}
+			case 0xD0 -> {
+				if (charging == 0xCB) {
+					return base * 2;
+				}
+			}
+			case 0xD3 -> {
+				if (attacker.has("defensecurl")) {
+					return base * 2;
+				}
+			}
+			case 0xD4 -> {
+				if (!countersSeen && !nested) {
+					return guardedDamage(attacker, defender);
+				}
+			}
+			case 0xE1 -> {
+				return attacker.hp;
+			}
+			case 0xF0 -> {
+				if (!defender.item().isEmpty()) {
+					return base * 1.5;
+				}
+			}
+			case 0xF1 -> {
+				if (fe("backalley") && !defender.item().isEmpty()) {
+					return base * 2;
+				}
+			}
+			case 0x118 -> {
+				if (fe("deepearth")) {
+					return Math.floor(defender.hp / 2.0);
+				}
+			}
+			case 0x161 -> {
+				return attacker.turncount() <= 1 ? base : 0;
+			}
+			case 0x171 -> {
+				// Stomping Tantrum: needs the last move's failure (not ported).
+			}
+			case 0x181 -> {
+				if (faster(move, null, attacker, defender)) {
+					return base * 2;
+				}
+			}
+			case 0x18B -> {
+				if (gravity) {
+					return base * 1.5;
+				}
+			}
+			case 0x30A -> {
+				if (fe("misty")) {
+					return base * 1.5;
+				}
+			}
+			case 0x311 -> {
+				if (fe("electerrain") && !defender.airborne()) {
+					return base * 2;
+				}
+			}
+			case 0x319 -> {
+				return base * 4.5;
+			}
+			case 0x321 -> {
+				if (fe("psyterrain") && !attacker.airborne()) {
+					return base * 1.5;
+				}
+			}
+			default -> {
+			}
+		}
+		return base;
+	}
+
+	/** {@code checkAIdamage} from inside a damage estimate: one level only (the other side's Endeavor would loop). */
+	private double guardedDamage(B attacker, B defender) {
+		counterDepth++;
+		try {
+			return expectedDamage(attacker, defender);
+		} finally {
+			counterDepth--;
+		}
+	}
+
+	/** A Pokémon's weight in tenths of a kilogram (Reborn's {@code weight}). */
+	private double weight(B battler) {
+		return battler.battler.getEffectedPokemon().getForm().getWeight();
+	}
+
+	/** Reborn's {@code pbCritRate?} reduced to what the damage estimate uses. */
+	private int critRate(Mv move, B attacker, B defender) {
+		if ((defender.ability().equals("battlearmor") || defender.ability().equals("shellarmor")) && !moldBreaker(attacker)) {
+			return -1;
+		}
+		if (conditions(defender.ours).containsKey("luckychant")) {
+			return -1;
+		}
+		int function = function(move.id);
+		if (attacker.has("laserfocus") || function == 0xA0 || function == 0x319) {
+			return 3;
+		}
+		if (attacker.ability().equals("merciless") && (defender.status().equals("psn") || defender.status().equals("tox")
+				|| fe("corrosivemist") || fe("corrosive", "wasteland", "murkwatersurface") && !attacker.airborne())) {
+			return 3;
+		}
+		int c = attacker.has("focusenergy") ? 2 : 0;
+		c += move.highCrit() || flag(move.id, "k") ? 1 : 0;
+		c += attacker.ability().equals("superluck") ? 1 : 0;
+		String species = attacker.species();
+		c += attacker.item().equals("leek") && (species.equals("farfetchd") || species.equals("sirfetchd")) ? 2 : 0;
+		c += attacker.item().equals("luckypunch") && species.equals("chansey") ? 2 : 0;
+		if (fe("mirror")) {
+			int buffs = Math.max(attacker.stages[6], 0) + Math.max(attacker.stages[5], 0) + Math.max(-defender.stages[6], 0)
+					+ Math.max(-defender.stages[5], 0);
+			c += buffs;
+		}
+		c += attacker.item().equals("razorclaw") ? 1 : 0;
+		c += attacker.item().equals("scopelens") ? 1 : 0;
+		c += fe("glitch") && attacker.speed() > defender.speed() ? 1 : 0;
+		return Math.min(c, 3);
+	}
+
+	private double roughDamage(Mv move, B attacker, B defender) {
+		return roughDamage(move, attacker, defender, 0);
+	}
+
+	/**
+	 * Reborn's {@code pbRoughDamage} at {@code BESTSKILL}, step by step: the move's real form, effectiveness, base power
+	 * (function codes), the attack and defence stats with abilities, items, weather and fields, the damage formula, field
+	 * boosts, weather, the roll (the AI's own attacks at 0.85, the opponent's at 1), STAB, effectiveness and the final
+	 * modifiers. Not ported: crests, doubles, Aegislash's forme, Chess pieces, the Short-Circuit roll and what needs the
+	 * battle's memory of faints or damage taken (Retaliate, Stomping Tantrum, Metronome, Stakeout).
+	 */
+	private double roughDamage(Mv oldMove, B attacker, B defender, double zPower) {
+		if (attacker.hp <= 0 || defender.hp <= 0) {
+			return 0;
+		}
+		if (oldMove.pp == 0 && zPower == 0) {
+			return 0;
+		}
+		Mv move = changeMove(oldMove, attacker);
+		int function = function(move.id);
+		boolean fixed = fixedDamage(function) && zPower == 0;
+		if (move.status && !fixed) {
+			return 0;
+		}
+		double typemod = typeMod(move, attacker, defender);
+		if (typemod <= 0) {
+			return 0;
+		}
+		if (!moveSuccessful(oldMove, attacker, defender)) {
+			return 0;
+		}
+		if (defender.maxHp == 1 && defender.ability().equals("sturdy") && !multiHitFunction(function) && !moldBreaker(attacker)) {
+			return 0;
+		}
+		double basedamage = zPower > 0 ? zPower : betterBaseDamage(move, attacker, defender);
+		if (fixed) {
+			return basedamage;
+		}
+		if (basedamage <= 0) {
+			return 0;
+		}
+		final boolean ai = attacker.ours;
+		final String type = moveType(move, attacker, zPower > 0);
+		final boolean isSpecial = special(move, type);
+		final boolean isPhysical = physical(move, type);
+		final boolean attItem = itemWorks(attacker);
+		final boolean oppItem = itemWorks(defender);
+		final boolean fieldOn = !fe().isEmpty();
+		final String attAbility = attacker.ability();
+		final String oppAbility = defender.ability();
+		final boolean unmolded = !moldBreaker(attacker);
+		final String attSpecies = attacker.species();
+
+		// ATTACKING / BASE DAMAGE SECTION
+		double atk = attacker.attack();
+		int atkStage = attacker.stages[0];
+		boolean foulPlay = move.id.equals("foulplay") || function == 0x121;
+		if (foulPlay) {
+			atk = defender.attack();
+			atkStage = defender.stages[0];
+		}
+		if (move.id.equals("bodypress")) {
+			atk = attacker.mon.stat(Stats.DEFENCE);
+			atkStage = attacker.stages[1];
+		}
+		if (isSpecial) {
+			atk = foulPlay ? defender.spatk() : attacker.spatk();
+			atkStage = foulPlay ? defender.stages[2] : attacker.stages[2];
+		}
+		if (!oppAbility.equals("unaware") || !unmolded) {
+			atk = Math.floor(atk * stageMul(atkStage));
+		}
+		if (fieldOn) {
+			basedamage = rnd(basedamage * moveFieldBoost(move));
+			switch (fe()) {
+				case "electerrain" -> {
+					if (type.equals("ground") && oppAbility.equals("transistor")) {
+						basedamage = rnd(basedamage * 0.5);
+					}
+				}
+				case "chess" -> {
+					if (CHESS_MOVES.contains(move.id)) {
+						if (Set.of("adaptability", "anticipation", "synchronize", "telepathy").contains(oppAbility)) {
+							basedamage = rnd(basedamage * 0.5);
+						}
+						if (Set.of("oblivious", "klutz", "unaware", "simple").contains(oppAbility) || defender.has("confusion")) {
+							basedamage = rnd(basedamage * 2);
+						}
+					}
+					// Reborn: the Queen and Knight piece boosts need the pieces (not ported).
+				}
+				case "bigtop" -> {
+					if (type.equals("fighting") && isPhysical || STRIKER.contains(move.id)) {
+						boolean power = Set.of("hugepower", "guts", "purepower", "sheerforce").contains(attAbility);
+						basedamage = rnd(basedamage * (power ? 2.2 : 1.2));
+					}
+					if (move.sound()) {
+						basedamage = rnd(basedamage * 1.5);
+					}
+				}
+				case "shortcircuit" -> {
+					// Reborn: Electric moves get the field's damage roll (random, not ported).
+				}
+				case "watersurface", "underwater" -> {
+					if (attAbility.equals("propellertail") && move.priority > 0) {
+						basedamage = rnd(basedamage * 1.5);
+					}
+				}
+				case "cave" -> {
+					if (move.sound()) {
+						basedamage = rnd(basedamage * 1.5);
+					}
+				}
+				case "mountain", "snowymountain" -> {
+					if (WIND.contains(move.id) && strongWinds()) {
+						basedamage = rnd(basedamage * 1.5);
+					}
+				}
+				case "mirror" -> {
+					if (MIRROR_MOVES.contains(move.id) && defender.stages[6] > 0) {
+						basedamage = rnd(basedamage * 2);
+					}
+				}
+				default -> {
+				}
+			}
+		}
+		if (type.equals("poison") && oppAbility.equals("pastelveil") && fe("misty", "rainbow")) {
+			basedamage = rnd(basedamage * 0.5);
+		}
+
+		// ATTACKER ABILITY CHECKS
+		switch (attAbility) {
+			case "technician" -> basedamage = basedamage <= 60 || fe("factory") && basedamage <= 80 ? rnd(basedamage * 1.5) : basedamage;
+			case "ironfist" -> basedamage = flag(move.id, "p") ? rnd(basedamage * 1.2) : basedamage;
+			case "strongjaw" -> basedamage = BITE.contains(move.id) ? rnd(basedamage * 1.5) : basedamage;
+			case "sharpness" -> basedamage = SHARP.contains(move.id) ? rnd(basedamage * 1.5) : basedamage;
+			case "toughclaws" -> basedamage = move.contact() ? rnd(basedamage * 1.3) : basedamage;
+			case "reckless" -> basedamage = flag(move.id, "r") || function == 0x130 || function == 0x10B || function == 0x506
+					? rnd(basedamage * 1.2) : basedamage;
+			case "flareboost" -> basedamage = (attacker.status().equals("brn") || fe("burning")) && isSpecial ? rnd(basedamage * 1.5) : basedamage;
+			case "toxicboost" -> basedamage = (attacker.status().equals("psn") || attacker.status().equals("tox")
+					|| fe("corrosive", "corrosivemist", "wasteland", "murkwatersurface")) && isPhysical ? rnd(basedamage * 1.5) : basedamage;
+			case "rivalry" -> {
+				String mine = attacker.battler.getEffectedPokemon().getGender().name();
+				String theirs = defender.battler.getEffectedPokemon().getGender().name();
+				if (!mine.equals("GENDERLESS") && !theirs.equals("GENDERLESS")) {
+					basedamage = rnd(basedamage * (mine.equals(theirs) ? 1.25 : 0.75));
+				}
+			}
+			case "megalauncher" -> basedamage = PULSE.contains(move.id) ? rnd(basedamage * 1.5) : basedamage;
+			case "sandforce" -> {
+				if ((sandstorm() || fe("desert", "ashenbeach")) && Set.of("rock", "ground", "steel").contains(type)) {
+					basedamage = rnd(basedamage * 1.3);
+				}
+			}
+			case "analytic" -> basedamage = faster(move, null, attacker, defender) ? rnd(basedamage * 1.3) : basedamage;
+			case "sheerforce" -> basedamage = effectChance(move.id) > 0 ? rnd(basedamage * 1.3) : basedamage;
+			case "normalize" -> basedamage = rnd(basedamage * 1.2);
+			case "hustle" -> atk = isPhysical ? rnd(atk * 1.5) : atk;
+			case "guts" -> atk = !attacker.status().isEmpty() && isPhysical ? rnd(atk * 1.5) : atk;
+			case "plus", "minus" -> atk = isSpecial && fe("shortcircuit") ? rnd(atk * 1.5) : atk;
+			case "defeatist" -> atk = attacker.hp <= Math.floor(attacker.maxHp / 2.0) ? rnd(atk * 0.5) : atk;
+			case "purepower", "hugepower" -> {
+				if (attAbility.equals("purepower") && fe("psyterrain")) {
+					atk = isSpecial ? rnd(atk * 2.0) : atk;
+				} else {
+					atk = isPhysical ? rnd(atk * 2.0) : atk;
+				}
+			}
+			case "solarpower" -> atk = isSun() && isSpecial ? rnd(atk * 1.5) : atk;
+			case "slowstart" -> atk = attacker.turncount() < 5 && isPhysical ? rnd(atk * 0.5) : atk;
+			case "punkrock" -> basedamage = move.sound() ? rnd(basedamage * (fe("bigtop", "cave") ? 1.5 : 1.3)) : basedamage;
+			case "steelyspirit" -> basedamage = type.equals("steel") ? rnd(basedamage * (fe("fairytale") ? 2.0 : 1.5)) : basedamage;
+			case "steelworker" -> basedamage = type.equals("steel") ? rnd(basedamage * (fe("factory") ? 2.0 : 1.5)) : basedamage;
+			case "transistor" -> basedamage = type.equals("electric") ? rnd(basedamage * 1.5) : basedamage;
+			case "dragonsmaw" -> basedamage = type.equals("dragon") ? rnd(basedamage * 1.5) : basedamage;
+			case "waterbubble" -> basedamage = type.equals("water") ? rnd(basedamage * 2.0) : basedamage;
+			case "gorillatactics" -> atk = isPhysical ? rnd(atk * 1.5) : atk;
+			case "flowergift" -> atk = attSpecies.equals("cherrim") && (isSun() || flower()) && isPhysical ? rnd(atk * 1.5) : atk;
+			case "aerilate" -> basedamage = lower(move.type).equals("normal") ? rnd(basedamage * (fe("mountain", "snowymountain", "sky") ? 1.5 : 1.2)) : basedamage;
+			case "galvanize" -> {
+				if (lower(move.type).equals("normal")) {
+					basedamage = rnd(basedamage * (fe("electerrain", "factory") ? 1.5 : fe("shortcircuit") ? 2 : 1.2));
+				}
+			}
+			case "pixilate" -> basedamage = lower(move.type).equals("normal") ? rnd(basedamage * (fe("misty") ? 1.5 : 1.2)) : basedamage;
+			case "refrigerate" -> basedamage = lower(move.type).equals("normal")
+					? rnd(basedamage * (fe("icy", "snowymountain", "frozendimension") ? 1.5 : 1.2)) : basedamage;
+			case "duskilate" -> basedamage = lower(move.type).equals("normal") ? rnd(basedamage * 1.2) : basedamage;
+			default -> {
+			}
+		}
+		// OPPONENT ABILITY CHECKS
+		if (unmolded) {
+			switch (oppAbility) {
+				case "heatproof" -> basedamage = type.equals("fire") ? rnd(basedamage * 0.5) : basedamage;
+				case "dryskin" -> basedamage = type.equals("fire") ? rnd(basedamage * 1.25) : basedamage;
+				case "thickfat" -> atk = type.equals("ice") || type.equals("fire") ? rnd(atk * 0.5) : atk;
+				case "punkrock" -> basedamage = move.sound() ? rnd(basedamage * 0.5) : basedamage;
+				default -> {
+				}
+			}
+		}
+		// ATTACKER ITEM CHECKS
+		if (attItem) {
+			String item = attacker.item();
+			List<String> boosters = TYPE_ITEMS.getOrDefault(type, List.of());
+			String gem = type.equals("poison") || type.equals("grass") ? "flyinggem" : type + "gem";
+			if (boosters.contains(item)) {
+				basedamage = rnd(basedamage * 1.2);
+			} else if (item.equals(gem)) {
+				basedamage = rnd(basedamage * 1.3);
+			}
+			if (item.equals("muscleband") && isPhysical) {
+				basedamage = rnd(basedamage * 1.1);
+			} else if (item.equals("wiseglasses") && isSpecial) {
+				basedamage = rnd(basedamage * 1.1);
+			} else if (item.equals("lustrousorb")) {
+				basedamage = attSpecies.equals("palkia") && (type.equals("dragon") || type.equals("water")) ? rnd(basedamage * 1.2) : basedamage;
+			} else if (item.equals("adamantorb")) {
+				basedamage = attSpecies.equals("dialga") && (type.equals("dragon") || type.equals("steel")) ? rnd(basedamage * 1.2) : basedamage;
+			} else if (item.equals("griseousorb")) {
+				basedamage = attSpecies.equals("giratina") && (type.equals("dragon") || type.equals("ghost")) ? rnd(basedamage * 1.2) : basedamage;
+			} else if (item.equals("souldew")) {
+				basedamage = (attSpecies.equals("latias") || attSpecies.equals("latios")) && (type.equals("dragon") || type.equals("psychic"))
+						? rnd(basedamage * 1.2) : basedamage;
+			}
+		}
+		// MISC CHECKS
+		if (attacker.has("charge") && type.equals("electric")) {
+			basedamage = rnd(basedamage * 2.0);
+		}
+		if (attacker.has("helpinghand")) {
+			basedamage = rnd(basedamage * 1.5);
+		}
+		if (attacker.has("flashfire") && type.equals("fire")) {
+			atk = rnd(atk * 1.5);
+		}
+		if (type.equals("fire")) {
+			if (waterSport) {
+				basedamage = rnd(basedamage * 0.33);
+			}
+		} else if (type.equals("electric")) {
+			if (mudSport) {
+				basedamage = rnd(basedamage * 0.33);
+			}
+		} else if (type.equals("dark")) {
+			if (attAbility.equals("darkaura") || oppAbility.equals("darkaura")) {
+				boolean breaker = attAbility.equals("aurabreak") || oppAbility.equals("aurabreak");
+				basedamage *= breaker ? 2.0 / 3 : 4.0 / 3;
+			}
+		} else if (type.equals("fairy")) {
+			if (attAbility.equals("fairyaura") || oppAbility.equals("fairyaura")) {
+				boolean breaker = attAbility.equals("aurabreak") || oppAbility.equals("aurabreak");
+				basedamage *= breaker ? 2.0 / 3 : 4.0 / 3;
+			}
+		}
+
+		// Pinch abilities
+		boolean flowerAbility = flower() && (attAbility.equals("swarm") && type.equals("bug") || attAbility.equals("overgrow") && type.equals("grass"));
+		if (fe("burning") && attAbility.equals("blaze") && type.equals("fire")
+				|| fe("forest") && (attAbility.equals("overgrow") && type.equals("grass") || attAbility.equals("swarm") && type.equals("bug"))
+				|| (fe("watersurface") && !attacker.airborne() || fe("underwater")) && attAbility.equals("torrent") && type.equals("water")) {
+			atk = rnd(atk * 1.5);
+		} else if (flowerAbility) {
+			atk = flower(1, 2) ? rnd(atk * 1.5) : flower(3, 4) ? rnd(atk * 1.8) : rnd(atk * 2);
+		} else if (attacker.hp <= Math.floor(attacker.maxHp / 3.0)) {
+			if (attAbility.equals("overgrow") && type.equals("grass") || attAbility.equals("blaze") && type.equals("fire")
+					|| attAbility.equals("torrent") && type.equals("water") || attAbility.equals("swarm") && type.equals("bug")) {
+				atk = rnd(atk * 1.5);
+			}
+		}
+		// Attack-boosting items
+		if (attItem) {
+			String item = attacker.item();
+			if (item.equals("thickclub")) {
+				atk = (attSpecies.equals("cubone") || attSpecies.equals("marowak")) && isPhysical ? rnd(atk * 2.0) : atk;
+			} else if (item.equals("deepseatooth")) {
+				atk = attSpecies.equals("clamperl") && isSpecial ? rnd(atk * 2.0) : atk;
+			} else if (item.equals("lightball")) {
+				atk = attSpecies.equals("pikachu") ? rnd(atk * 2.0) : atk;
+			} else if (item.equals("choiceband") && isPhysical || item.equals("choicespecs") && isSpecial) {
+				atk = rnd(atk * 1.5);
+			}
+		}
+		// Specific ability field boosts
+		if (fieldOn) {
+			if (fe("starlight", "newworld") && attAbility.equals("victorystar")) {
+				atk = rnd(atk * 1.5);
+			}
+			if (attAbility.equals("queenlymajesty") && fe("chess", "fairytale")) {
+				atk = rnd(atk * 1.5);
+			}
+			if (attAbility.equals("longreach") && fe("mountain", "snowymountain", "sky")) {
+				atk = rnd(atk * 1.5);
+			}
+			if (attAbility.equals("corrosion") && fe("corrosive", "corrosivemist")) {
+				atk = rnd(atk * 1.5);
+			}
+			if (fe("underwater") && isPhysical && !type.equals("water") && !attAbility.equals("steelworker")) {
+				atk = rnd(atk * 0.5);
+			}
+		}
+
+		// Defence
+		boolean hitsSpecial = hitsSpecialStat(move, type);
+		double defense = hitsSpecial ? defender.mon.stat(Stats.SPECIAL_DEFENCE) : defender.mon.stat(Stats.DEFENCE);
+		int defStage = hitsSpecial ? defender.stages[3] : defender.stages[1];
+		boolean applySandstorm = hitsSpecial;
+		if (function == 0xA9 || attAbility.equals("unaware")) {
+			defStage = 0;
+		}
+		defense = Math.floor(defense * stageMul(defStage));
+		if (defense == 0) {
+			defense = 1;
+		}
+		if (sandstorm() && defender.hasType("rock") && applySandstorm) {
+			defense = rnd(defense * 1.5);
+		}
+		switch (oppAbility) {
+			case "marvelscale" -> {
+				if (isPhysical && (!defender.status().isEmpty() || fe("misty", "rainbow", "fairytale", "dragonsden", "starlight"))) {
+					defense = rnd(defense * 1.5);
+				}
+			}
+			case "grasspelt" -> defense = isPhysical && fe("grassy", "forest") ? rnd(defense * 1.5) : defense;
+			case "fluffy" -> {
+				if (unmolded) {
+					defense = move.contact() && !attAbility.equals("longreach") ? rnd(defense * 2) : defense;
+					defense = type.equals("fire") ? rnd(defense * 0.5) : defense;
+				}
+			}
+			case "furcoat" -> defense = isPhysical && unmolded ? rnd(defense * 2) : defense;
+			case "icescales" -> defense = isSpecial && unmolded ? rnd(defense * 2) : defense;
+			default -> {
+			}
+		}
+		if ((isSun() || flower()) && isSpecial && !fe("glitch") && oppAbility.equals("flowergift") && defender.species().equals("cherrim")) {
+			defense = rnd(defense * 1.5);
+		}
+		// Field Effect defence boost
+		if (fieldOn) {
+			defense = rnd(defense * fieldDefenseBoost(type, defender, move));
+		}
+		// Defence-boosting items
+		if (oppItem) {
+			String item = defender.item();
+			String species = defender.species();
+			switch (item) {
+				case "eviolite" -> defense = defender.battler.getEffectedPokemon().getForm().getEvolutions().isEmpty() ? defense : rnd(defense * 1.5);
+				case "assaultvest" -> defense = isSpecial ? rnd(defense * 1.5) : defense;
+				case "deepseascale" -> defense = species.equals("clamperl") && isSpecial ? rnd(defense * 2.0) : defense;
+				case "metalpowder" -> defense = species.equals("ditto") && isPhysical ? rnd(defense * 2.0) : defense;
+				case "pikaniumz", "lightball" -> defense = species.equals("pikachu") ? rnd(defense * 1.5) : defense;
+				default -> {
+				}
+			}
+		}
+
+		// Main damage calculation
+		double damage = Math.floor(Math.floor(Math.floor(2.0 * attacker.mon.level / 5 + 2) * basedamage * atk / defense) / 50) + 2;
+
+		// Field boosts
+		if (fieldOn) {
+			double boost = typeFieldBoost(type, attacker, defender, move);
+			if (boost != 1) {
+				damage = Math.floor(damage * boost);
+			}
+			if (fe("mountain", "snowymountain") && type.equals("flying") && !isPhysical && strongWinds()) {
+				damage = rnd(damage * 1.5);
+			}
+			// Boosts caused by transformations: the move changes the field.
+			com.google.gson.JsonObject data = fieldMove(move.id);
+			if (data != null && data.has("change")) {
+				com.google.gson.JsonObject all = com.mystaria.events.reborn.LeagueReborn.fieldData(fe());
+				String change = data.get("change").getAsString();
+				String cond = all != null && all.has("changeCond") && all.getAsJsonObject("changeCond").has(change)
+						? all.getAsJsonObject("changeCond").get(change).getAsString() : null;
+				boolean twice = data.has("counter") && data.getAsJsonArray("counter").get(1).getAsInt() > 1;
+				boolean handled = flower() && change.startsWith("flowergarden") ? false
+						: cond == null || (cond.equals("counterAbove1") ? twice : fieldCondition(cond, attacker, defender, move, type));
+				if (handled) {
+					damage = Math.floor(damage * 1.3);
+				}
+			}
+		}
+		// Weather
+		if (weatherNow().equals("desolateland") && type.equals("water") || weatherNow().equals("primordialsea") && type.equals("fire")) {
+			damage = 0;
+		}
+		if (isSun()) {
+			damage = type.equals("fire") ? rnd(damage * 1.5) : type.equals("water") ? rnd(damage * 0.5) : damage;
+		} else if (isRain()) {
+			damage = type.equals("fire") ? rnd(damage * 0.5) : type.equals("water") ? rnd(damage * 1.5) : damage;
+		}
+		// The roll: the AI's own attacks at the minimum, the opponent's at the maximum.
+		damage = Math.floor(damage * (ai ? 85 : 100) / 100.0);
+		// STAB
+		boolean tera = attacker.mon.teraType != null && attacker.mon.teraType.equals(type);
+		if (attacker.hasType(type) || attAbility.equals("protean") || attAbility.equals("libero")) {
+			damage = rnd(damage * (attAbility.equals("adaptability") || tera && attacker.hasType(type) ? 2 : 1.5));
+		} else if (tera) {
+			damage = rnd(damage * 1.5);
+		}
+		// Type effectiveness
+		damage = rnd(damage * typemod);
+		if (oppAbility.equals("waterbubble") && type.equals("fire")) {
+			damage = rnd(damage * 0.5);
+		}
+		if (attacker.status().equals("brn") && isPhysical && !attAbility.equals("guts") && !move.id.equals("facade")) {
+			damage = rnd(damage * 0.5);
+		}
+		// Screens
+		Map<String, Integer> screens = conditions(defender.ours);
+		if (isPhysical && (screens.containsKey("auroraveil") || screens.containsKey("reflect"))
+				|| isSpecial && (screens.containsKey("auroraveil") || screens.containsKey("lightscreen"))) {
+			damage = rnd(damage * 0.5);
+		}
+		if (oppAbility.equals("multiscale") && unmolded || oppAbility.equals("shadowshield")) {
+			damage = defender.hp >= defender.maxHp ? rnd(damage * 0.5) : damage;
+		}
+		if ((oppAbility.equals("solidrock") || oppAbility.equals("filter") || oppAbility.equals("prismarmor")) && typemod > 1) {
+			damage = rnd(damage * 0.75);
+		}
+		if (oppAbility.equals("shadowshield") && fe("starlight", "newworld", "darkcrystalcavern") && typemod > 1) {
+			damage = rnd(damage * 0.75);
+		}
+		if (attAbility.equals("tintedlens") && typemod < 1) {
+			damage = rnd(damage * 2.0);
+		}
+		if (attAbility.equals("neuroforce") && typemod > 1) {
+			damage = rnd(damage * 1.25);
+		}
+		// Flower Veil in the Flower Garden
+		if (flower(3, 5) && oppAbility.equals("flowerveil") && defender.hasType("grass")) {
+			damage = rnd(damage * 0.75);
+		}
+		// Final damage-altering items
+		if (attItem && attacker.item().equals("expertbelt") && typemod > 1) {
+			damage = rnd(damage * 1.2);
+		} else if (attItem && attacker.item().equals("lifeorb")) {
+			damage = rnd(damage * 1.3);
+		}
+		if (typemod > 1 && oppItem && !ai) {
+			String resisted = RESIST_BERRIES.get(defender.item());
+			if (type.equals(resisted)) {
+				damage = rnd(damage * (oppAbility.equals("ripen") ? 0.25 : 0.5));
+			}
+		}
+		if (defender.has("minimize") && (move.id.equals("bodyslam") || function == 0x10 || function == 0x9B || function == 0x137 || function == 0x806)) {
+			damage = rnd(damage * 2.0);
+		}
+		// "AI-specific calculations": critical hits and the Substitute.
+		int crit = critRate(move, attacker, defender);
+		if (crit == 2) {
+			damage = rnd(damage * 1.25);
+		} else if (crit > 2) {
+			damage = rnd(damage * 1.5);
+		}
+		if (defender.has("substitute") && !attAbility.equals("infiltrator") && !move.sound() && !move.id.equals("spectralthief")
+				&& !move.id.equals("hyperspacehole") && !move.id.equals("hyperspacefury") && damage > defender.hp / 2) {
+			damage = rnd(defender.hp / 2.0);
+		}
+		return Math.max(damage, 1);
 	}
 
 	private int priority(Mv move, B user) {
@@ -780,15 +2309,17 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 		if (user.ability().equals("prankster") && move.status) {
 			priority++;
 		}
-		if (user.ability().equals("galewings") && move.type.getName().equalsIgnoreCase("flying") && user.hp >= user.maxHp) {
+		if (user.ability().equals("galewings") && move.type.getName().equalsIgnoreCase("flying")
+				&& (user.hp >= user.maxHp || fe("mountain", "snowymountain") && weather.equals("deltastream"))) {
 			priority++;
 		}
 		if (user.ability().equals("triage") && HEALING.contains(move.id)) {
 			priority += 3;
 		}
-		if (move.id.equals("grassyglide") && terrain.equals("grassyterrain")) {
+		if (move.id.equals("grassyglide") && (terrain.equals("grassyterrain") || fe("grassy"))) {
 			priority++;
 		}
+		// Reborn: the King moves first on the Chess field (not ported: the pieces are not tracked).
 		return priority;
 	}
 
@@ -954,6 +2485,41 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 	private double hpGain(B b) {
 		double healing = 1;
 		if (!b.ability().equals("magicguard")) {
+			// Field damage (Reborn: burningFieldPassiveDamage?, underwaterFieldPassiveDamamge?, murkyWaterSurfacePassiveDamage?).
+			if (fe("burning") && !b.airborne() && !b.hasType("fire") && !b.has("aquaring")
+					&& !Set.of("flareboost", "magmaarmor", "flamebody", "flashfire", "waterveil", "heatproof", "waterbubble").contains(b.ability())) {
+				double sub = typeEffect("fire", b) / 8;
+				sub *= Set.of("leafguard", "icebody", "fluffy", "grasspelt").contains(b.ability()) ? 2 : 1;
+				sub *= b.has("tarshot") ? 2 : 1;
+				healing -= sub;
+			}
+			if (fe("underwater") && !b.hasType("water") && !b.ability().equals("swiftswim") && typeEffect("water", b) > 1) {
+				double sub = typeEffect("water", b) / 8;
+				sub *= b.ability().equals("flamebody") || b.ability().equals("magmaarmor") ? 2 : 1;
+				healing -= sub;
+			}
+			if (fe("murkwatersurface") && !b.hasType("steel") && !b.hasType("poison")
+					&& !Set.of("poisonheal", "wonderguard", "toxicboost", "immunity", "pastelveil").contains(b.ability())) {
+				double sub = typeEffect("poison", b) / 8;
+				sub *= Set.of("flamebody", "magmaarmor", "dryskin", "waterabsorb").contains(b.ability()) ? 2 : 1;
+				healing -= sub;
+			}
+			if (fe("corrosive") && (b.ability().equals("grasspelt") || b.ability().equals("dryskin"))) {
+				healing -= 0.125;
+			}
+			if (fe("desert") && b.ability().equals("dryskin")) {
+				healing -= 0.125;
+			}
+			// Reborn: the Ruby condition reads "(aquaring && corrosivemist && ...) || !neutralizinggas"; the intended part is ported.
+			if (fe("corrosivemist") && b.has("aquaring") && !b.hasType("steel") && !b.hasType("poison")) {
+				healing -= 0.0625;
+			}
+			if (fe("swamp", "corrosive") && b.has("ingrain") && !(b.hasType("steel") || b.hasType("poison"))) {
+				healing -= 0.0625;
+			}
+			if (fe("corrosive") && Set.of("grasspelt", "leafguard", "flowerveil").contains(b.ability())) {
+				healing -= 0.125;
+			}
 			if (weather.equals("sunnyday") && (b.ability().equals("solarpower") || b.ability().equals("dryskin"))) {
 				healing -= 0.125;
 			}
@@ -973,10 +2539,16 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 			if (b.status().equals("brn")) {
 				healing -= 0.0625;
 			}
+			if (fe("swamp") && (b.status().equals("slp") || b.ability().equals("comatose") && !fe("electerrain"))) {
+				healing -= 0.0625;
+			}
 			if (b.has("leechseed") && !b.ability().equals("liquidooze")) {
 				healing -= 0.125;
+				if (fe("wasteland")) {
+					healing -= 0.125;
+				}
 			}
-			if (b.has("curse")) {
+			if (b.has("curse") && !fe("holy")) {
 				healing -= 0.3;
 			}
 			if (b.item().equals("stickybarb")) {
@@ -990,14 +2562,25 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 		if (b.has("healblock")) {
 			return healing;
 		}
+		boolean bigRoot = b.item().equals("bigroot");
 		if (b.has("aquaring")) {
-			healing += b.item().equals("bigroot") ? 0.0813 : 0.0625;
+			double sub = fe("corrosivemist") && !b.hasType("steel") && !b.hasType("poison") ? 0 : 0.0625;
+			sub *= bigRoot ? 1.3 : 1;
+			sub *= fe("misty", "swamp", "watersurface", "underwater") ? 2 : 1;
+			healing += sub;
 		}
 		if (b.has("ingrain")) {
-			healing += b.item().equals("bigroot") ? 0.0813 : 0.0625;
+			double sub = fe("swamp", "corrosive") && !(b.hasType("steel") && b.hasType("poison")) ? 0 : 0.0625;
+			sub *= bigRoot ? 1.3 : 1;
+			sub *= fe("forest", "flowergarden1", "flowergarden2", "flowergarden3", "flowergarden4", "flowergarden5") ? 2 : 1;
+			sub *= fe("flowergarden4", "flowergarden5") ? 2 : 1;
+			healing += sub;
 		}
 		if (b.ability().equals("dryskin") && weather.equals("raindance")) {
 			healing += 0.125;
+		} else if (b.ability().equals("dryskin") && (fe("corrosive") && b.hasType("poison") && !b.hasType("steel")
+				|| fe("misty", "swamp", "watersurface", "underwater"))) {
+			healing += 0.0625;
 		}
 		if (b.item().equals("leftovers") || b.item().equals("blacksludge") && b.hasType("poison")) {
 			healing += 0.0625;
@@ -1005,13 +2588,20 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 		if (b.ability().equals("raindish") && weather.equals("raindance")) {
 			healing += 0.0625;
 		}
-		if (b.ability().equals("icebody") && (weather.equals("hail") || weather.equals("snow"))) {
+		if (b.ability().equals("icebody") && (weather.equals("hail") || weather.equals("snow") || fe("icy", "snowymountain"))) {
 			healing += 0.0625;
 		}
-		if (b.ability().equals("poisonheal") && (b.status().equals("psn") || b.status().equals("tox"))) {
+		if (b.ability().equals("poisonheal") && (b.status().equals("psn") || b.status().equals("tox") || fe("corrosive", "wasteland"))) {
 			healing += 0.125;
 		}
-		if (terrain.equals("grassyterrain") && b.grounded()) {
+		if (terrain.equals("grassyterrain") && b.grounded() || fe("grassy") && !b.airborne()) {
+			healing += 0.0625;
+		}
+		if (fe("rainbow") && b.status().equals("slp")) {
+			healing += 0.0625;
+		}
+		if (fe("forest") && b.ability().equals("sapsipper") || fe("shortcircuit") && b.ability().equals("voltabsorb")
+				|| fe("watersurface", "underwater") && b.ability().equals("waterabsorb")) {
 			healing += 0.0625;
 		}
 		return healing;
@@ -1025,16 +2615,33 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 	/** Reborn's {@code totalHazardDamage}, in % of max HP, for a Pokémon coming in on its side. */
 	private double hazardDamage(B b) {
 		Map<String, Integer> side = conditions(b.ours);
-		if (b.ability().equals("magicguard") || b.item().equals("heavydutyboots")) {
-			return 0;
-		}
 		double percent = 0;
 		int spikes = Math.min(3, side.getOrDefault("spikes", 0));
-		if (spikes > 0 && b.grounded()) {
-			percent += Math.floor(100.0 / new int[] {8, 8, 6, 4}[spikes]);
+		if (!(b.ability().equals("magicguard") || b.item().equals("heavydutyboots"))) {
+			if (spikes > 0 && b.grounded()) {
+				percent += Math.floor(100.0 / new int[] {8, 8, 6, 4}[spikes]);
+			}
+			if (side.containsKey("stealthrock")) {
+				// Reborn: the Crystal Cavern / Rocky / Cave changes of Stealth Rock need a skill above BESTSKILL (not ported).
+				percent += 12.5 * ExpertBattleAI.effectiveness(ElementalTypes.get("rock"), b.mon, null);
+			}
 		}
-		if (side.containsKey("stealthrock")) {
-			percent += 12.5 * ExpertBattleAI.effectiveness(ElementalTypes.get("rock"), b.mon, null);
+		// Field entry damage (Reborn: the BESTSKILL block).
+		if (fe("corrosive")) {
+			if (!Set.of("magicguard", "poisonheal", "immunity", "wonderguard", "toxicboost", "pastelveil").contains(b.ability())
+					&& !b.airborne() && !b.hasType("poison") && !b.hasType("steel")) {
+				percent += 25 * typeEffect("poison", b);
+			}
+		} else if (fe("icy")) {
+			// A seed that fires on the way in: Spikes damage.
+			if (b.item().equals("elementalseed") && !b.ability().equals("klutz") && !b.airborne() && !b.ability().equals("magicguard")) {
+				percent += Math.floor(100.0 / new int[] {8, 8, 6, 4}[spikes]);
+			}
+		} else if (fe("cave")) {
+			// A seed that fires on the way in: Stealth Rock damage.
+			if (b.item().equals("telluricseed") && !b.ability().equals("klutz") && !b.ability().equals("magicguard")) {
+				percent += 25 * typeEffect("rock", b);
+			}
 		}
 		return percent;
 	}
@@ -1218,8 +2825,10 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 	/** Reborn's {@code getMoveScore}: the general rules, then the move's own (its miniscore). */
 	private double moveScore(Mv move, int index, double[] initial, B attacker, B opponent, List<Mv> usable, double zPower) {
 		double score = initial[index];
+		// Reborn's pbChangeMove (Weather Ball, Terrain Pulse, Nature Power), then pbType for everything below.
+		move = changeMove(move, attacker);
 		boolean damaging = !move.status;
-		String type = move.type.getName().toLowerCase(Locale.ROOT);
+		String type = moveType(move, attacker, zPower > 0);
 		// Immunities.
 		if (damaging) {
 			double mod = typeMod(move, attacker, opponent);
@@ -1243,6 +2852,15 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 		}
 		if (damaging && opponent.ability().equals("wonderguard") && typeMod(move, attacker, opponent) <= 1 && !moldBreaker(attacker)) {
 			return 0;
+		}
+		if (!fe().isEmpty()) {
+			// A ground move that cannot hit (but in the Cave), and the moves and types the field makes fail.
+			if (damaging && type.equals("ground") && !canGroundMoveHit(opponent) && !fe("cave") && !move.id.equals("thousandarrows")) {
+				return 0;
+			}
+			if (moveFieldBoost(move) == 0 || typeFieldBoost(type, attacker, opponent, move) == 0) {
+				return 0;
+			}
 		}
 		// Priority.
 		boolean aiFaster = faster(null, null, attacker, opponent);
@@ -1284,10 +2902,12 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 			if (!aiFaster && charging.containsKey(opponent.battler.getUuid())) {
 				score = 0;
 			}
-			if (terrain.equals("psychicterrain") && opponent.grounded() && targetsOpponent(move)) {
+			// Reborn: the Psy Terrain field blocks priority just as the Psychic Terrain move does.
+			if ((terrain.equals("psychicterrain") || fe("psyterrain")) && opponent.grounded() && targetsOpponent(move)) {
 				score = 0;
 			}
-			if (Set.of("dazzling", "queenlymajesty", "armortail").contains(opponent.ability())) {
+			if (Set.of("dazzling", "queenlymajesty", "armortail").contains(opponent.ability())
+					|| opponent.ability().equals("mirrorarmor") && fe("starlight")) {
 				score = 0;
 			}
 			if (memoryHas(opponent, Set.of("quickguard"))) {
@@ -1317,6 +2937,9 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 		}
 		if (opponent.ability().equals("dancer") && DANCE.contains(move.id)) {
 			score *= 0.5;
+			if (fe("bigtop")) {
+				score *= 0.1;
+			}
 		}
 		// Destiny Bond, Powder.
 		if (damaging) {
@@ -1359,7 +2982,8 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 				contact *= attacker.hp < 0.2 * attacker.maxHp ? 0.5 : 0.85;
 			}
 			switch (opponent.ability()) {
-				case "effectspore", "perishbody" -> contact *= 0.75;
+				case "effectspore" -> contact *= 0.75;
+				case "perishbody" -> contact *= fe("holy") ? 1 : 0.75;
 				case "flamebody" -> contact *= attacker.status().isEmpty() && !attacker.hasType("fire") ? 0.75 : 1;
 				case "static" -> contact *= attacker.status().isEmpty() && !attacker.hasType("electric") ? 0.75 : 1;
 				case "poisonpoint" -> contact *= attacker.status().isEmpty() && !attacker.hasType("poison") && !attacker.hasType("steel") ? 0.75 : 1;
@@ -1380,12 +3004,13 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 				default -> {
 				}
 			}
-			if (opponent.mon.name.toLowerCase(Locale.ROOT).contains("aegislash") && !memoryHas(opponent, Set.of("kingsshield")) && move.physical) {
+			if (opponent.mon.name.toLowerCase(Locale.ROOT).contains("aegislash") && !memoryHas(opponent, Set.of("kingsshield"))
+					&& (move.physical || fe("fairytale"))) {
 				contact *= 0.8;
 			}
 			String opponentLast = lastMove.getOrDefault(opponent.battler.getUuid(), "");
 			boolean protectedLast = PROTECT.contains(opponentLast) || Set.of("quickguard", "wideguard", "endure").contains(opponentLast);
-			if (memoryHas(opponent, Set.of("kingsshield")) && !protectedLast && move.physical) {
+			if (memoryHas(opponent, Set.of("kingsshield")) && !protectedLast && (move.physical || fe("fairytale"))) {
 				contact *= 0.5;
 			}
 			if (memoryHas(opponent, Set.of("banefulbunker")) && !protectedLast && attacker.status().isEmpty()) {
@@ -1424,7 +3049,8 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 		// An opponent in the semi-invulnerable turn of Fly, Dig…
 		String charge = charging.get(opponent.battler.getUuid());
 		if (charge != null && TWO_TURN.contains(charge) && (move.accuracy > 0 || move.id.equals("whirlwind"))
-				&& faster(move, null, attacker, opponent) && !attacker.ability().equals("noguard") && !opponent.ability().equals("noguard")) {
+				&& faster(move, null, attacker, opponent) && !attacker.ability().equals("noguard") && !opponent.ability().equals("noguard")
+				&& !(attacker.ability().equals("fairyaura") && fe("fairytale"))) {
 			boolean hits = switch (charge) {
 				case "fly", "bounce", "skydrop" -> Set.of("thunder", "hurricane", "skyuppercut", "smackdown", "thousandarrows", "twister",
 						"gust", "whirlwind").contains(move.id);
@@ -1440,10 +3066,10 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 		boolean knownImmune = false;
 		boolean knownWall = false;
 		for (BattlePokemon pokemon : opponent.battler.getActor().getPokemonList()) {
-			if (pokemon == opponent.battler || pokemon.getHealth() <= 0 || !memory.containsKey(pokemon.getUuid()) && !entered.containsKey(pokemon.getUuid())) {
+			if (pokemon == opponent.battler || pokemon.getHealth() <= 0 || !known(pokemon)) {
 				continue;
 			}
-			double effect = ExpertBattleAI.effectiveness(move.type, ExpertBattleAI.belief(pokemon), null);
+			double effect = ExpertBattleAI.effectiveness(move.type, knowledge(pokemon), null);
 			knownWall |= effect <= 0.25;
 			knownImmune |= effect == 0;
 		}
@@ -1485,6 +3111,11 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 		if (attacker.ability().equals("prankster") && opponent.hasType("dark") && move.status && move.priority > -1 && targetsOpponent(move)) {
 			return 0;
 		}
+		// If the move changes the field, consider the value of the new one (the higher the field score, the better for the opponent).
+		String newField = fieldChangeOf(move, attacker, opponent);
+		if (newField != null) {
+			score *= Math.sqrt(fieldDisrupt(attacker, opponent, fe(), false) / fieldDisrupt(attacker, opponent, newField, false));
+		}
 		// Accuracy.
 		double accuracy = roughAccuracy(move, attacker, opponent);
 		score *= (accuracy + 100) / 200;
@@ -1507,8 +3138,107 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 		return Math.max(0, Math.floor(score));
 	}
 
+	/**
+	 * Reborn's {@code fieldmove[:fieldchange]} with its change condition (fieldChangeData): the field the move would change to,
+	 * or null when it changes none. A field-wide change to "indoor" is "indoor".
+	 */
+	private String fieldChangeOf(Mv move, B attacker, B defender) {
+		com.google.gson.JsonObject data = fieldMove(move.id);
+		if (data == null || !data.has("change")) {
+			return null;
+		}
+		com.google.gson.JsonObject all = com.mystaria.events.reborn.LeagueReborn.fieldData(fe());
+		String change = data.get("change").getAsString();
+		String cond = all != null && all.has("changeCond") && all.getAsJsonObject("changeCond").has(change)
+				? all.getAsJsonObject("changeCond").get(change).getAsString() : null;
+		if (cond != null && !fieldCondition(cond, attacker, defender, move, moveType(move, attacker, false))) {
+			return null;
+		}
+		return change;
+	}
+
+	/** Reborn's {@code getFieldDisruptScore(attacker, opponent, from) / getFieldDisruptScore(attacker, opponent, to)} (current over new). */
+	private double fieldRatio(String to) {
+		return fieldDisrupt(a, o, fe(), false) / fieldDisrupt(a, o, to, false);
+	}
+
+	/** Reborn's {@code secretcode}: Secret Power's effect on each field (only the fields of Reborn). */
+	private double secretPower() {
+		return switch (fe()) {
+			case "electerrain", "shortcircuit" -> paralysis();
+			case "grassy", "forest", "fairytale" -> sleep();
+			case "misty", "holy" -> oppDrop(0, 0, 1, 0, 0, 0, 0);
+			case "darkcrystalcavern", "desert", "ashenbeach" -> oppDrop(0, 0, 0, 0, 0, 1, 0);
+			case "chess" -> oppDrop(0, 1, 0, 0, 0, 0, 0);
+			case "bigtop", "starlight" -> oppDrop(0, 0, 0, 1, 0, 0, 0);
+			case "burning", "superheated", "dragonsden" -> burn();
+			case "swamp", "watersurface", "glitch" -> oppDrop(0, 0, 0, 0, 1, 0, 0);
+			case "rainbow" -> (paralysis() + poison() + burn() + freeze() + sleep()) / 5;
+			case "corrosive", "corrosivemist", "murkwatersurface" -> poison();
+			case "icy", "snowymountain" -> freeze();
+			case "rocky", "cave", "mountain" -> flinch();
+			case "factory", "underwater" -> oppDrop(1, 0, 0, 0, 0, 0, 0);
+			case "wasteland" -> (paralysis() + poison() + burn() + freeze()) / 4;
+			case "crystalcavern" -> (confuse() + poison() + burn() + sleep()) / 4;
+			case "mirror", "flowergarden1", "flowergarden2" -> oppDrop(0, 0, 0, 0, 0, 0, 1);
+			case "flowergarden3", "flowergarden4" -> oppDrop(0, 1, 0, 1, 0, 0, 1);
+			case "flowergarden5" -> oppDrop(0, 2, 0, 2, 0, 0, 2);
+			case "newworld" -> oppDrop(1, 1, 1, 1, 1, 1, 1);
+			case "inverse", "psyterrain" -> confuse();
+			default -> paralysis();
+		};
+	}
+
+	private static int[] arr(int... values) {
+		return values;
+	}
+
+	/** The Icy Field quakes: the field cracks, which suits the side with many reserves (Reborn's pbNonActivePokemonCount > 2). */
+	private double icyShake() {
+		double miniscore = 1;
+		if (reserves(o) > 2) {
+			miniscore *= 1.2;
+		}
+		if (reserves(a) > 2) {
+			miniscore *= 0.8;
+		}
+		return miniscore;
+	}
+
+	/** Speed Boost, or the abilities a field makes gain speed each turn (Motor Drive on Electric Terrain, Steam Engine on water). */
+	private boolean speedGrowing(B who) {
+		return who.ability().equals("speedboost") || who.ability().equals("motordrive") && fe("electerrain")
+				|| who.ability().equals("steamengine") && fe("underwater", "watersurface");
+	}
+
+	/** Reborn's {@code field.mimicry}: the type the field gives (normal when it gives none). */
+	private String fieldMimicry() {
+		com.google.gson.JsonObject data = fe().isEmpty() ? null : com.mystaria.events.reborn.LeagueReborn.fieldData(fe());
+		return data != null && data.has("mimicry") ? data.get("mimicry").getAsString().toLowerCase(Locale.ROOT) : "normal";
+	}
+
+	/** Conversion / Conversion 2: Reborn's {@code canChangeFE?(:GLITCH)} and getFieldDisruptScore factor. */
+	private double glitchChange() {
+		if (!options.terrain() || a.item().equals("everstone") || fe("underwater", "newworld", "glitch")) {
+			return 1;
+		}
+		return 1 + (fieldDisrupt(a, o, fe(), false) - 1) / 2;
+	}
+
+	/** Reborn's {@code mirrorNeverMiss}: the move cannot miss in the Mirror Arena (the target's evasion, or the user's lost accuracy). */
+	private boolean mirrorNeverMiss() {
+		String charge = charging.get(o.battler.getUuid());
+		boolean vanished = charge != null && TWO_TURN.contains(charge);
+		return (a.stages[5] < 0 || o.stages[6] > 0 || o.item().equals("brightpowder") || o.item().equals("laxincense")
+				|| accuracyWeatherAbilityActive(o) || vanished) && !o.ability().equals("noguard") && !a.ability().equals("noguard")
+				&& !(a.ability().equals("fairyaura") && fe("fairytale"));
+	}
+
 	private double recoil(Mv move, int index, double[] initial, B attacker, B opponent) {
 		if (attacker.ability().equals("rockhead") || attacker.ability().equals("magicguard")) {
+			return 1;
+		}
+		if (move.id.equals("wildcharge") && fe("electerrain")) {
 			return 1;
 		}
 		double miniscore = 0.9;
@@ -1660,7 +3390,7 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 		}
 		int effect = effectChance(m.id);
 		if (effect != 100) {
-			double chance = Math.min(100, effect * (a.ability().equals("serenegrace") ? 2 : 1));
+			double chance = Math.min(100, effect * (a.ability().equals("serenegrace") || fe("rainbow") ? 2 : 1));
 			miniscore = (miniscore - 1) * chance / 100 + 1;
 		}
 		return miniscore;
@@ -1755,6 +3485,21 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 		return false;
 	}
 
+	/** The two-turn moves' "no semi-invulnerable turn" test: No Guard, or the foe's Fairy Aura on Fairy Tale. */
+	private boolean noGuardLike() {
+		return a.ability().equals("noguard") || o.ability().equals("noguard") || o.ability().equals("fairyaura") && fe("fairytale");
+	}
+
+	/** Reborn's {@code canChangeFE?}: not on Underwater / New World, nor on the field itself. */
+	private boolean canChangeFE(String... newField) {
+		return !fe("underwater", "newworld") && !fe(newField);
+	}
+
+	/** Reborn's Starlight check: {@code !pbPartyHasType?(:DARK) && !pbPartyHasType?(:FAIRY) && !pbPartyHasType?(:PSYCHIC)}. */
+	private boolean starlightNoShade() {
+		return !partyHasType("dark") && !partyHasType("fairy") && !partyHasType("psychic");
+	}
+
 	private boolean partyHasType(String type) {
 		for (BattlePokemon pokemon : a.battler.getActor().getPokemonList()) {
 			if (pokemon.getHealth() > 0) {
@@ -1794,6 +3539,36 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 		double miniscore = 1;
 		int f = function(m.id);
 		switch (f) {
+			case 0x00 -> {
+				switch (fe()) {
+					case "icy" -> {
+						if (m.id.equals("tectonicrage")) {
+							// Reborn: with Water Surface under the ice the score is the field change's (not ported: the previous field is not tracked).
+							miniscore *= icyShake();
+						}
+					}
+					case "mirror" -> {
+						if (m.id.equals("dazzlinggleam") && mirrorNeverMiss()) {
+							miniscore *= 2;
+						}
+						if (m.id.equals("boomburst") || m.id.equals("hypervoice")) {
+							miniscore *= 0.3;
+						}
+					}
+					case "flowergarden2", "flowergarden3", "flowergarden4", "flowergarden5" -> {
+						if (m.id.equals("cut") || m.id.equals("xscissor")) {
+							miniscore *= partyHasType("grass") || partyHasType("bug") ? 0.3 : 2.0;
+						}
+					}
+					default -> {
+					}
+				}
+			}
+			case 0x01 -> {
+				if (fe("watersurface")) {
+					miniscore = antiStat(initial[index], 0, 0, 0, 0, 0, 1, 0);
+				}
+			}
 			case 0x02 -> miniscore *= 0.2;
 			case 0x03 -> {
 				miniscore = sleep();
@@ -1802,7 +3577,23 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 				}
 			}
 			case 0x04 -> miniscore = sleep();
-			case 0x05 -> miniscore = poison();
+			case 0x05 -> {
+				miniscore = poison();
+				if (fe("watersurface", "underwater") && m.id.equals("sludgewave") && partyHasType("poison") && !partyHasType("water")) {
+					// Reborn also zeroes it for the opponent's last Pokémon while the field counter is 1 (not ported: counters).
+					miniscore *= 1.75;
+				}
+				if (fe("misty")) {
+					boolean poisonTeam = partyHasType("poison") && !partyHasType("fairy");
+					if ((m.id.equals("smog") || m.id.equals("poisongas")) && poisonTeam) {
+						miniscore *= 1.75;
+					}
+					if (m.id.equals("poisongas") && poisonTeam) {
+						score = 15;
+						miniscore = 1.0;
+					}
+				}
+			}
 			case 0x06 -> {
 				miniscore = poison();
 				if (m.id.equals("toxic") && a.hasType("poison")) {
@@ -1817,7 +3608,12 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 				}
 			}
 			case 0x09 -> miniscore = paralysis() * flinch();
-			case 0x0A -> miniscore = burn();
+			case 0x0A -> {
+				miniscore = burn();
+				if (fe("icy") && (m.id.equals("scald") || m.id.equals("steameruption"))) {
+					miniscore *= Math.sqrt(fieldRatio("watersurface"));
+				}
+			}
 			case 0x0B -> miniscore = burn() * flinch();
 			case 0x0C -> miniscore = freeze();
 			case 0x0D -> {
@@ -1826,7 +3622,12 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 					miniscore *= neverMiss(initial[index]);
 				}
 			}
-			case 0x0E -> miniscore = freeze() * flinch();
+			case 0x0E -> {
+				miniscore = freeze() * flinch();
+				if (fe("glitch")) {
+					miniscore *= 1.2;
+				}
+			}
 			case 0x0F, 0x10 -> miniscore = flinch();
 			case 0x11 -> {
 				if (a.status().equals("slp")) {
@@ -1854,7 +3655,15 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 					score = 0;
 				}
 			}
-			case 0x13 -> miniscore = confuse();
+			case 0x13 -> {
+				miniscore = confuse();
+				if (m.id.equals("signalbeam") && fe("mirror") && mirrorNeverMiss()) {
+					miniscore *= 2;
+				}
+				if (m.id.equals("sweetkiss") && fe("fairytale") && o.status().equals("slp")) {
+					miniscore *= 0.2;
+				}
+			}
 			case 0x15 -> {
 				miniscore = confuse() * thunderBoost();
 				if (weather.equals("raindance")) {
@@ -1866,8 +3675,10 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 			case 0x18 -> miniscore = refresh();
 			case 0x19 -> miniscore = partyRefresh();
 			case 0x1b -> miniscore = psychoShift();
-			case 0x1c -> miniscore = selfBoost(1, 0, 0, 0, 0, 0, 0);
-			case 0x1d -> miniscore = selfBoost(0, 1, 0, 0, 0, 0, 0);
+			case 0x1c -> miniscore = selfBoost(m.id.equals("meditate") && fe("rainbow", "ashenbeach") ? arr(3, 0, 0, 0, 0, 0, 0)
+					: m.id.equals("meditate") && fe("psyterrain") ? arr(2, 0, 2, 0, 0, 0, 0) : arr(1, 0, 0, 0, 0, 0, 0));
+			case 0x1d -> miniscore = selfBoost(m.id.equals("psyshieldbash") && fe("psyterrain") ? arr(0, 1, 0, 1, 0, 0, 0)
+					: arr(0, 1, 0, 0, 0, 0, 0));
 			case 0x1e -> {
 				miniscore = selfBoost(0, 1, 0, 0, 0, 0, 0);
 				if (a.hasMove("rollout") || a.hasMove("iceball")) {
@@ -1882,22 +3693,35 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 					miniscore *= 1.5;
 				}
 			}
-			case 0x22 -> miniscore = selfBoost(0, 0, 0, 0, 0, 0, 1);
-			case 0x23 -> miniscore = focusEnergy();
+			case 0x22 -> miniscore = selfBoost(m.id.equals("doubleteam") && fe("mirror") ? arr(0, 0, 0, 0, 0, 0, 2) : arr(0, 0, 0, 0, 0, 0, 1));
+			case 0x23 -> {
+				miniscore = focusEnergy();
+				if (fe("ashenbeach")) {
+					miniscore *= 1.5;
+				}
+			}
 			case 0x24 -> miniscore = selfBoost(1, 1, 0, 0, 0, 0, 0);
-			case 0x25 -> miniscore = selfBoost(1, 1, 0, 0, 0, 1, 0);
-			case 0x26 -> miniscore = selfBoost(1, 0, 0, 0, 1, 0, 0);
-			case 0x27, 0x28 -> miniscore = selfBoost(1, 0, 1, 0, 0, 0, 0);
+			case 0x25 -> miniscore = selfBoost(fe("grassy") ? arr(2, 2, 0, 0, 0, 2, 0) : arr(1, 1, 0, 0, 0, 1, 0));
+			case 0x26 -> miniscore = selfBoost(fe("bigtop", "dragonsden") ? arr(2, 0, 0, 0, 2, 0, 0) : arr(1, 0, 0, 0, 1, 0, 0));
+			case 0x27 -> miniscore = selfBoost(1, 0, 1, 0, 0, 0, 0);
+			case 0x28 -> miniscore = selfBoost(fe("flowergarden4", "flowergarden5") ? arr(3, 0, 3, 0, 0, 0, 0)
+					: fe("grassy", "forest", "flowergarden3") || options.terrain() && weather.equals("sunnyday") ? arr(2, 0, 2, 0, 0, 0, 0)
+					: arr(1, 0, 1, 0, 0, 0, 0));
 			case 0x29 -> miniscore = selfBoost(1, 0, 0, 0, 0, 1, 0);
-			case 0x2a -> miniscore = selfBoost(0, 1, 0, 1, 0, 0, 0);
-			case 0x2b -> miniscore = selfBoost(0, 0, 1, 1, 1, 0, 0);
-			case 0x2c -> miniscore = selfBoost(0, 0, 1, 1, 0, 0, 0);
+			case 0x2a -> miniscore = selfBoost(m.id.equals("cosmicpower") && fe("misty", "rainbow", "holy", "starlight", "psyterrain")
+					|| m.id.equals("defendorder") && fe("forest") ? arr(0, 2, 0, 2, 0, 0, 0) : arr(0, 1, 0, 1, 0, 0, 0));
+			case 0x2b -> miniscore = selfBoost(fe("bigtop") ? arr(0, 0, 2, 2, 2, 0, 0) : arr(0, 0, 1, 1, 1, 0, 0));
+			case 0x2c -> miniscore = selfBoost(fe("chess", "ashenbeach", "psyterrain") ? arr(0, 0, 2, 2, 0, 0, 0) : arr(0, 0, 1, 1, 0, 0, 0));
 			case 0x2d -> miniscore = selfBoost(1, 1, 1, 1, 1, 0, 0);
-			case 0x2e -> miniscore = selfBoost(2, 0, 0, 0, 0, 0, 0);
-			case 0x2f -> miniscore = selfBoost(0, 2, 0, 0, 0, 0, 0);
-			case 0x30 -> miniscore = selfBoost(0, 0, 0, 0, 2, 0, 0);
+			case 0x2e -> miniscore = selfBoost(m.id.equals("swordsdance") && fe("bigtop", "fairytale") ? arr(3, 0, 0, 0, 0, 0, 0)
+					: arr(2, 0, 0, 0, 0, 0, 0));
+			case 0x2f -> miniscore = selfBoost(m.id.equals("irondefense") && fe("factory")
+					|| m.id.equals("acidarmor") && fe("corrosive", "corrosivemist", "murkwatersurface", "fairytale") ? arr(0, 3, 0, 0, 0, 0, 0)
+					: arr(0, 2, 0, 0, 0, 0, 0));
+			case 0x30 -> miniscore = selfBoost(m.id.equals("rockpolish") && fe("rocky") ? arr(0, 0, 0, 0, 3, 0, 0)
+					: m.id.equals("rockpolish") && fe("crystalcavern") ? arr(1, 0, 1, 0, 2, 0, 0) : arr(0, 0, 0, 0, 2, 0, 0));
 			case 0x31 -> {
-				miniscore = selfBoost(0, 0, 0, 0, 2, 0, 0);
+				miniscore = selfBoost(fe("factory") ? arr(0, 0, 0, 0, 3, 0, 0) : arr(0, 0, 0, 0, 2, 0, 0));
 				if (memory(Set.of("lowkick", "grassknot"))) {
 					miniscore *= 1.5;
 				}
@@ -1908,8 +3732,13 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 					miniscore *= 0.7;
 				}
 			}
-			case 0x32 -> miniscore = selfBoost(0, 0, 2, 0, 0, 0, 0);
-			case 0x33 -> miniscore = selfBoost(0, 0, 0, 2, 0, 0, 0);
+			case 0x32 -> miniscore = selfBoost(fe("chess", "psyterrain") ? arr(0, 0, 3, 0, 0, 0, 0) : arr(0, 0, 2, 0, 0, 0, 0));
+			case 0x33 -> {
+				miniscore = selfBoost(0, 0, 0, 2, 0, 0, 0);
+				if (fe("glitch")) {
+					miniscore *= 2;
+				}
+			}
 			case 0x34 -> miniscore = selfBoost(0, 0, 0, 0, 0, 0, 2);
 			case 0x35 -> {
 				miniscore = selfBoost(2, 0, 2, 0, 2, 0, 0);
@@ -1919,14 +3748,14 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 					miniscore *= selfDrop(score, 0, 1, 0, 1, 0) * 0.8;
 				}
 			}
-			case 0x36 -> miniscore = selfBoost(1, 0, 0, 0, 2, 0, 0);
+			case 0x36 -> miniscore = selfBoost(fe("factory") ? arr(2, 0, 0, 0, 2, 0, 0) : arr(1, 0, 0, 0, 2, 0, 0));
 			case 0x37 -> miniscore = (selfBoost(2, 0, 0, 0, 0, 0, 0) + selfBoost(0, 2, 0, 0, 0, 0, 0) + selfBoost(0, 0, 2, 0, 0, 0, 0)
 					+ selfBoost(0, 0, 0, 2, 0, 0, 0) + selfBoost(0, 0, 0, 0, 2, 0, 0) + selfBoost(0, 0, 0, 0, 0, 2, 0)
 					+ selfBoost(0, 0, 0, 0, 0, 0, 2)) / 7;
 			case 0x38 -> miniscore = selfBoost(0, 3, 0, 0, 0, 0, 0);
 			case 0x39 -> miniscore = selfBoost(0, 0, 3, 0, 0, 0, 0);
 			case 0x3a -> {
-				miniscore = Math.pow(selfBoost(6, 0, 0, 0, 0, 0, 0), 1.4);
+				miniscore = Math.pow(selfBoost(fe("bigtop") ? arr(6, 1, 0, 1, 0, 0, 0) : arr(6, 0, 0, 0, 0, 0, 0)), 1.4);
 				boolean priorityHit = a.moves.stream().anyMatch(x -> !x.status && isPriority(x, a));
 				if (!priorityHit && !faster()) {
 					miniscore *= 0.3;
@@ -1961,30 +3790,99 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 					}
 				}
 			}
-			case 0x42 -> miniscore = oppDrop(1, 0, 0, 0, 0, 0, 0);
+			case 0x42 -> {
+				miniscore = oppDrop(1, 0, 0, 0, 0, 0, 0);
+				if (m.id.equals("lunge") && fe("icy")) {
+					miniscore *= selfBoost(0, 0, 0, 0, 1, 0, 0);
+				}
+				if (m.id.equals("aurorabeam") && fe("mirror") && mirrorNeverMiss()) {
+					miniscore *= 2;
+				}
+			}
 			case 0x43 -> miniscore = oppDrop(0, 1, 0, 0, 0, 0, 0);
-			case 0x44 -> miniscore = oppDrop(0, 0, 0, 0, 1, 0, 0);
+			case 0x44 -> {
+				miniscore = oppDrop(0, 0, 0, 0, 1, 0, 0);
+				if (m.id.equals("bulldoze")) {
+					if (fe("icy")) {
+						miniscore *= icyShake();
+					}
+					if (fe("cave") && !Set.of("rockhead", "bulletproof", "stalwart").contains(a.ability())) {
+						// Reborn: x0.3 more once the field counter is up (not ported: counters).
+						miniscore *= 0.7;
+					}
+				}
+			}
 			case 0x45 -> miniscore = oppDrop(0, 0, 1, 0, 0, 0, 0);
-			case 0x46 -> miniscore = oppDrop(0, 0, 0, 1, 0, 0, 0);
-			case 0x47 -> miniscore = oppDrop(0, 0, 0, 0, 0, 1, 0);
-			case 0x48 -> miniscore *= oppDrop(0, 0, 0, 0, 0, 0, 1);
+			case 0x46 -> {
+				miniscore = oppDrop(0, 0, 0, 1, 0, 0, 0);
+				if ((m.id.equals("flashcannon") || m.id.equals("lusterpurge")) && fe("mirror") && mirrorNeverMiss()) {
+					miniscore *= 2;
+				}
+			}
+			case 0x47 -> {
+				boolean twice = m.id.equals("sandattack") && fe("ashenbeach", "desert")
+						|| m.id.equals("flash") && fe("darkcrystalcavern", "shortcircuit", "mirror", "starlight", "newworld")
+						|| m.id.equals("smokescreen") && fe("burning", "corrosivemist")
+						|| m.id.equals("kinesis") && fe("psyterrain", "ashenbeach");
+				miniscore = oppDrop(0, 0, 0, 0, 0, twice ? 2 : 1, 0);
+				if (m.id.equals("kinesis") && fe("psyterrain")) {
+					miniscore *= selfBoost(2, 0, 2, 0, 0, 0, 0);
+				}
+				if (m.id.equals("mirrorshot") && fe("mirror") && mirrorNeverMiss()) {
+					miniscore *= 2;
+				}
+				if (m.id.equals("leaftornado") && fe("ashenbeach")) {
+					miniscore *= 0.7;
+				}
+				if (m.id.equals("muddywater")) {
+					if (fe("superheated")) {
+						miniscore *= 0.7;
+					}
+					if (fe("dragonsden")) {
+						miniscore *= partyHasType("fire") || partyHasType("dragon") ? 0 : 1.5;
+					}
+				}
+			}
+			case 0x48 -> miniscore *= oppDrop(fe("flowergarden5") ? arr(0, 3, 0, 3, 0, 0, 3) : fe("flowergarden4") ? arr(0, 2, 0, 2, 0, 0, 2)
+					: fe("misty", "flowergarden3") ? arr(0, 1, 0, 1, 0, 0, 1) : arr(0, 0, 0, 0, 0, 0, 1));
 			case 0x49 -> miniscore = defog() * hazardRemoval();
 			case 0x4a -> miniscore = oppDrop(1, 1, 0, 0, 0, 0, 0);
-			case 0x4b -> miniscore = oppDrop(2, 0, 0, 0, 0, 0, 0);
+			case 0x4b -> miniscore = oppDrop(m.id.equals("featherdance") && fe("bigtop") ? arr(3, 0, 0, 0, 0, 0, 0) : arr(2, 0, 0, 0, 0, 0, 0));
 			case 0x4c -> miniscore = oppDrop(0, 2, 0, 0, 0, 0, 0);
 			case 0x4d -> miniscore = oppDrop(0, 0, 0, 0, 2, 0, 0);
-			case 0x4f -> miniscore = oppDrop(0, 0, 0, 2, 0, 0, 0);
-			case 0x50 -> miniscore = (o.has("substitute") ? 1 : 1 + 0.05 * stageSum(o, 0) * (o.ability().equals("speedboost") ? 1.1 : 1))
+			case 0x4f -> miniscore = oppDrop(m.id.equals("metalsound") && fe("factory", "shortcircuit") ? arr(0, 0, 0, 3, 0, 0, 0) : arr(0, 0, 0, 2, 0, 0, 0));
+			case 0x50 -> miniscore = (o.has("substitute") ? 1 : 1 + 0.05 * stageSum(o, 0) * (speedGrowing(o) ? 1.1 : 1))
 					* neverMiss(initial[index]);
 			case 0x51 -> {
 				miniscore = 1.1 * stageSum(o, 0) - 1.1 * stageSum(a, 0);
-				if (o.ability().equals("speedboost") || memory(SETUP)) {
+				if (speedGrowing(o) || memory(SETUP)) {
 					miniscore *= 0.8;
 				}
 			}
 			case 0x5a -> miniscore = painSplit();
-			case 0x5b -> miniscore = tailwind();
-			case 0xa2, 0xa3, 0x15b -> miniscore = screen(f);
+			case 0x5b -> {
+				miniscore = tailwind();
+				if (fe("mountain", "snowymountain")) {
+					miniscore *= 1.5;
+					for (BattlePokemon pokemon : a.battler.getActor().getPokemonList()) {
+						if (pokemon.getHealth() > 0) {
+							for (ElementalType elemental : pokemon.getEffectedPokemon().getTypes()) {
+								if (elemental.getName().equalsIgnoreCase("flying")) {
+									miniscore *= 1.5;
+								}
+							}
+						}
+					}
+				}
+			}
+			case 0xa2, 0xa3, 0x15b -> {
+				miniscore = screen(f);
+				if (fe("mirror") && f != 0x15b) {
+					miniscore += Math.max(0, selfBoost(0, 0, 0, 0, 0, 0, 1) - 1);
+				} else if (fe("mirror")) {
+					miniscore *= 1.5;
+				}
+			}
 			case 0xaa -> miniscore = protect();
 			case 0x133, 0x140 -> miniscore = protectEffect();
 			case 0x15c -> {
@@ -2008,8 +3906,24 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 			case 0xb9 -> miniscore = disable();
 			case 0xba -> miniscore = taunt();
 			case 0xbc -> miniscore = encore();
-			case 0xd2 -> miniscore *= outrage(score);
-			case 0xd5 -> miniscore = recover(a.maxHp / 2);
+			case 0xd2 -> {
+				miniscore *= outrage(score);
+				if (options.terrain()) {
+					if (fe("superheated") && !a.ability().equals("owntempo")) {
+						miniscore *= 0.5;
+					}
+					if (m.id.equals("petaldance") && flower(3, 5)) {
+						miniscore *= 1.5;
+					}
+					if (m.id.equals("outrage") && !fe("inverse") && partyHasAny(o, "fairy")) {
+						miniscore *= 0.8;
+					}
+					if (m.id.equals("thrash") && !fe("inverse") && partyHasAny(o, "ghost")) {
+						miniscore *= 0.8;
+					}
+				}
+			}
+			case 0xd5 -> miniscore = recover(m.id.equals("healorder") && fe("forest") ? a.maxHp * 0.66 : a.maxHp / 2);
 			case 0xd6 -> {
 				miniscore = recover(a.maxHp / 2);
 				Mv best = expectedMove(o, a);
@@ -2022,7 +3936,12 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 					}
 				}
 			}
-			case 0xd7 -> miniscore = wish();
+			case 0xd7 -> {
+				miniscore = wish();
+				if (fe("misty", "rainbow", "holy", "fairytale", "starlight")) {
+					miniscore *= 1.2;
+				}
+			}
 			case 0xd8 -> {
 				double amount = Math.floor(a.maxHp / 2);
 				if (weather.equals("sunnyday")) {
@@ -2030,14 +3949,63 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 				} else if (!weather.isEmpty()) {
 					amount = Math.floor(a.maxHp * 0.25);
 				}
+				if (m.id.equals("moonlight") && fe("darkcrystalcavern", "starlight", "newworld")) {
+					amount = Math.floor(a.maxHp * 0.75);
+				}
 				miniscore = recover(amount);
 			}
-			case 0x16c -> miniscore = recover(weather.equals("sandstorm") ? a.maxHp * 2 / 3 : a.maxHp / 2);
+			case 0x16c -> {
+				double amount = a.maxHp / 2;
+				if (fe("ashenbeach")) {
+					amount = a.maxHp;
+				}
+				if (weather.equals("sandstorm") || fe("desert")) {
+					amount = a.maxHp * 2 / 3;
+				}
+				miniscore = recover(amount);
+				if (a.ability().equals("watercompaction") && fe("watersurface", "murkwatersurface")) {
+					miniscore *= selfBoost(0, 2, 0, 0, 0, 0, 0);
+				}
+			}
 			case 0xd9 -> miniscore = rest();
-			case 0xda, 0xdb -> miniscore = aquaRing(f);
+			case 0xda, 0xdb -> {
+				miniscore = aquaRing(f);
+				if (f == 0xda) {
+					if (fe("misty", "swamp", "watersurface", "underwater")) {
+						miniscore *= 1.3;
+					}
+					if (fe("burning")) {
+						miniscore *= 1.3;
+					}
+					if (fe("corrosivemist")) {
+						miniscore *= 0.3;
+					}
+				} else {
+					if (fe("forest") || flower()) {
+						miniscore *= 1.3;
+						if (flower(4, 5)) {
+							miniscore *= 1.3;
+						}
+					}
+					if (fe("swamp") && !a.hasType("poison") && !a.hasType("steel")) {
+						miniscore *= 0.1;
+					}
+					if (fe("corrosive")) {
+						miniscore *= 0.1;
+					}
+				}
+			}
 			case 0xdc -> miniscore = leechSeed();
 			case 0xdd, 0x139 -> miniscore = absorb(initial[index], f);
-			case 0xe0 -> miniscore = death();
+			case 0xe0 -> {
+				miniscore = death();
+				if (fe("glitch")) {
+					score *= 1.5;
+				}
+				if (fe("misty", "swamp")) {
+					score *= 0;
+				}
+			}
 			case 0xe5 -> miniscore = perish();
 			case 0xe7 -> miniscore = destiny();
 			case 0xeb -> miniscore = phase();
@@ -2046,17 +4014,70 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 			case 0x13d -> miniscore = pivot() * oppDrop(1, 0, 1, 0, 0, 0, 0);
 			case 0xef -> miniscore = meanLook();
 			case 0xf0 -> miniscore = reduceWhenKills(knockOff());
-			case 0xff -> miniscore = weatherMove() * sun();
-			case 0x100 -> miniscore = weatherMove() * rain();
-			case 0x101 -> miniscore = weatherMove() * sand();
-			case 0x102 -> miniscore = weatherMove() * hail();
+			case 0xff -> {
+				miniscore = weatherMove() * sun();
+				if (options.terrain()) {
+					if (weather.equals("raindance")) { // making Rainbow
+						miniscore *= fieldDisrupt(a, o, fe(), false);
+						miniscore *= a.hasType("normal") ? 1.2 : 1;
+					}
+					miniscore *= flower() ? 2 : 1;
+					miniscore *= fe("starlight") && starlightNoShade() ? 2 : 1;
+				}
+			}
+			case 0x100 -> {
+				miniscore = weatherMove() * rain();
+				if (options.terrain()) {
+					if (weather.equals("sunnyday")) { // making Rainbow
+						miniscore *= fieldDisrupt(a, o, fe(), false);
+						miniscore *= a.hasType("normal") ? 1.2 : 1;
+					}
+					// Reborn: Shelly's x4 (trainer-specific, not ported)
+					miniscore *= fe("grassy", "forest", "superheated") ? 1.5 : 1;
+					miniscore *= fe("burning") || flower() ? 2 : 1;
+					miniscore *= fe("starlight") && starlightNoShade() ? 2 : 1;
+				}
+			}
+			case 0x101 -> {
+				miniscore = weatherMove() * sand();
+				miniscore *= fe("rainbow") ? 1.5 : 1;
+				miniscore *= fe("burning") ? 3 : 1;
+				miniscore *= fe("starlight") && starlightNoShade() ? 2 : 1;
+			}
+			case 0x102 -> {
+				miniscore = weatherMove() * hail();
+				miniscore *= fe("rainbow", "mountain") ? 1.5 : 1;
+				miniscore *= fe("starlight") && starlightNoShade() ? 2 : 1;
+			}
 			case 0x103 -> {
 				int spikes = conditions(false).getOrDefault("spikes", 0);
 				miniscore = spikes < 3 ? hazard() * (spikes > 0 ? 0.9 : 1) : 0;
+				if (spikes < 3 && fe("watersurface", "murkwatersurface")) {
+					miniscore *= 0;
+				}
+				if (fe("wasteland")) {
+					miniscore = 1;
+					score = (o.maxHp / 3.0) / o.hp * 100;
+				}
 			}
 			case 0x104 -> {
 				int toxic = conditions(false).getOrDefault("toxicspikes", 0);
 				miniscore = toxic < 2 ? hazard() * (toxic > 0 ? 0.9 : 1) : 0;
+				if (toxic < 2) {
+					miniscore *= fe("watersurface", "murkwatersurface") ? 0 : 1;
+					miniscore *= fe("corrosive") ? 1.2 : 1;
+				}
+				if (fe("wasteland")) {
+					if (!o.airborne()) {
+						miniscore = 1;
+						score = Math.min(o.maxHp * 0.13 / o.hp * 100, 110);
+						score *= canStatus(o, "psn") ? 1.5 : 0;
+						score *= greatMoves() ? 0.6 : 1;
+						score *= o.hasType("poison") ? 0 : 1;
+					} else {
+						score = 0;
+					}
+				}
 			}
 			case 0x105 -> {
 				if (!conditions(false).containsKey("stealthrock")) {
@@ -2064,12 +4085,33 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 					if (a.hasMove("spikes") || a.hasMove("toxicspikes")) {
 						miniscore *= 1.05;
 					}
+					miniscore *= fe("cave", "rocky") ? 2 : 1;
+					miniscore *= fe("crystalcavern") ? 1.3 : 1;
 				} else {
 					miniscore = 0;
 				}
+				if (fe("wasteland") && !o.ability().equals("magicbounce") && o.has("magiccoat")) {
+					miniscore = 1.0;
+					score = (o.maxHp / 4.0) / o.hp * 100;
+					score *= typeEffect("rock", o) > 1 ? 2 : 1;
+				}
 			}
-			case 0x141 -> miniscore = conditions(false).containsKey("stickyweb") ? 0 : hazard();
-			case 0x10b -> miniscore = jump(score);
+			case 0x141 -> {
+				if (fe("wasteland")) {
+					miniscore = oppDrop(0, 0, 0, 0, 1, 0, 0);
+				} else {
+					miniscore = conditions(false).containsKey("stickyweb") ? 0 : hazard();
+					if (miniscore != 0 && fe("forest")) {
+						miniscore *= 2;
+					}
+				}
+			}
+			case 0x10b -> {
+				miniscore = jump(score);
+				if (options.terrain() && !fe("inverse") && partyHasAny(o, "ghost")) {
+					miniscore *= 0.5;
+				}
+			}
 			case 0x10c -> miniscore = substitute();
 			case 0x110 -> {
 				if (a.has("leechseed")) {
@@ -2083,7 +4125,7 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 				}
 			}
 			case 0x116 -> miniscore = suckerPunch();
-			case 0x11f -> miniscore = trickRoomMove();
+			case 0x11f -> miniscore = trickRoomMove() * (fe("chess", "newworld", "psyterrain") ? 1.5 : 1);
 			case 0x134 -> miniscore = electricTerrain();
 			case 0x135 -> miniscore = grassyTerrain();
 			case 0x136 -> miniscore = mistyTerrain();
@@ -2105,9 +4147,16 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 				double buff = selfBoost(arrays[0]) - selfDrop(score, java.util.Arrays.copyOf(arrays[1], 5));
 				double drop = oppDrop(arrays[0]) - selfBoost(arrays[1]);
 				miniscore = buff + drop;
+				if (fe("newworld")) {
+					miniscore = miniscore == 0 ? 25 : miniscore;
+					miniscore *= painSplit();
+				}
 			}
 			case 0x55 -> {
 				int[][] arrays = psychUp();
+				if (fe("psyterrain")) {
+					arrays[0][3] += 2;
+				}
 				miniscore = selfBoost(arrays[0]) - selfDrop(score, java.util.Arrays.copyOf(arrays[1], 5));
 				int counter = 0;
 				for (int s = 0; s < 7; s++) {
@@ -2116,21 +4165,35 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 				if (counter >= 3) {
 					miniscore *= 1.3;
 				}
+				if (fe("ashenbeach")) {
+					miniscore *= Math.max(1, refresh());
+				}
 			}
 			case 0x56 -> {
 				miniscore = conditions(true).containsKey("mist") ? 1 : memoryOf(o).stream().anyMatch(x -> {
 					int code = function(x.id);
 					return code >= 0x42 && code <= 0x4F || code == 0xE2 || code == 0x138 || code == 0x13B || code == 0x13F;
 				}) ? 1.1 * 1.3 : 1.1;
-				if (miniscore <= 1) {
+				double fieldScore = 1;
+				if (options.terrain() && !a.item().equals("everstone") && !fe("underwater", "newworld", "misty")) {
+					// Reborn: canChangeFE?(:MISTY), then getFieldDisruptScore of the current field.
+					fieldScore = fieldDisrupt(a, o, fe(), false);
+					fieldScore *= partyHasType("fairy") ? 1.3 : 1;
+					fieldScore *= o.hasType("dragon") && !a.hasType("fairy") ? 1.3 : 1;
+					fieldScore *= a.hasType("dragon") ? 0.5 : 1;
+					fieldScore *= o.hasType("fairy") ? 0.5 : 1;
+					fieldScore *= a.hasType("fairy") && o.spatk() > o.attack() ? 1.5 : 1;
+				}
+				if (miniscore <= 1 && fieldScore <= 1) {
 					score = 0;
 				}
+				miniscore *= fieldScore;
 			}
 			case 0x57 -> miniscore = powerTrick();
 			case 0x58 -> miniscore = split(true);
 			case 0x59 -> miniscore = split(false);
 			case 0x5c, 0x5d -> miniscore = mimic(f == 0x5d);
-			case 0x5e -> miniscore = typeChange(a.moves.isEmpty() ? null : a.moves.get(0).type.getName().toLowerCase(Locale.ROOT));
+			case 0x5e -> miniscore = typeChange(a.moves.isEmpty() ? null : a.moves.get(0).type.getName().toLowerCase(Locale.ROOT)) * glitchChange();
 			case 0x5f -> {
 				Mv last = opponentLast();
 				miniscore = 0;
@@ -2145,8 +4208,9 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 						miniscore += typeChange(type) / resisted.size();
 					}
 				}
+				miniscore *= glitchChange();
 			}
-			case 0x60 -> miniscore = typeChange("normal");
+			case 0x60 -> miniscore = typeChange(fieldMimicry());
 			case 0x61 -> miniscore = oppTypeChange("water");
 			case 0x62 -> {
 				double best = 0;
@@ -2202,11 +4266,44 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 					}
 				}
 			}
-			case 0x70 -> miniscore = o.mon.level > a.mon.level || notOHKO(o, a) ? 0 : 0.7;
-			case 0x71, 0x72, 0x73 -> miniscore = counterAttack(f);
+			case 0x70 -> {
+				miniscore = o.mon.level > a.mon.level || notOHKO(o, a) ? 0
+						: a.ability().equals("fairyaura") && fe("fairytale") ? 3.5 : 0.7;
+				if (m.id.equals("fissure") && fe("icy")) {
+					miniscore *= icyShake();
+				}
+			}
+			case 0x71, 0x72, 0x73 -> {
+				miniscore = counterAttack(f);
+				if (fe("mirror") && m.id.equals("mirrorcoat")) {
+					miniscore *= Math.sqrt(selfBoost(0, 1, 0, 1, 0, 0, 1));
+				}
+			}
 			case 0x74 -> {
 			}
-			case 0x78 -> miniscore = flinch();
+			case 0x75 -> {
+				if (m.id.equals("surf") && fe("superheated")) {
+					miniscore *= 0.7;
+				}
+				if (m.id.equals("surf") && fe("dragonsden")) {
+					miniscore *= partyHasType("dragon") || partyHasType("fire") ? 0 : 1.5;
+				}
+			}
+			case 0x76 -> {
+				if (fe("icy")) {
+					miniscore *= icyShake();
+				}
+				if (fe("cave") && m.id.equals("earthquake")) {
+					// Reborn's own test is always true here (ability != A || ability != B); x0.3 more with the field counter up (not ported).
+					miniscore *= 0.7;
+				}
+			}
+			case 0x78 -> {
+				miniscore = flinch();
+				if (fe("ashenbeach")) {
+					miniscore *= 0.7;
+				}
+			}
 			case 0x7c -> {
 				if (o.status().equals("par") && !o.has("substitute")) {
 					score *= 0.8;
@@ -2283,6 +4380,9 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 					double actual = Math.max(150 * (a.hp - expectedDamage(a, o)) / a.maxHp, 1);
 					score *= actual / original;
 				}
+				if (m.id.equals("waterspout") && fe("superheated")) {
+					score *= 0.7;
+				}
 			}
 			case 0x91 -> {
 				miniscore = echo() * (1 + 0.15 * a.stages[5]) * (1 - 0.08 * o.stages[6]);
@@ -2305,6 +4405,15 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 			case 0x94 -> {
 				if (o.hp >= o.maxHp) {
 					score *= 1.2;
+				}
+			}
+			case 0x95 -> {
+				if (fe("icy")) {
+					miniscore *= icyShake();
+				}
+				if (fe("cave")) {
+					// Reborn's own test is always true here (ability != A || ability != B); x0.3 more with the field counter up (not ported).
+					miniscore *= 0.7;
 				}
 			}
 			case 0x96 -> {
@@ -2334,10 +4443,47 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 					miniscore = 0;
 				}
 			}
+			case 0x9d -> {
+				// Reborn's mudsportcode (only with the field setting: it was not scored before) and its fields.
+				if (options.terrain()) {
+					miniscore = mudSport ? 0 : (typeEffect("electric", a) > 1 ? 1.5 : 1) * (partyHasType("electric") ? 0.7 : 1);
+					if (fe("electerrain")) {
+						miniscore *= !partyHasType("electric") ? 2 : 0.3;
+					}
+				}
+			}
+			case 0x9e -> {
+				if (options.terrain()) {
+					miniscore = waterSport ? 0 : (typeEffect("fire", a) > 1 ? 1.5 : 1) * (partyHasType("fire") ? 0.7 : 1);
+					if (fe("burning")) {
+						miniscore *= !partyHasType("fire") ? 2 : 0;
+					}
+					if (fe("superheated")) {
+						miniscore *= 0.7;
+						miniscore *= !partyHasType("fire") ? 1.8 : 0;
+					} else if (fe("grassy", "forest", "flowergarden1", "flowergarden2", "flowergarden3", "flowergarden4", "flowergarden5")) {
+						miniscore *= !a.hasType("fire") && o.hasType("fire") ? 3 : 1;
+						miniscore *= partyHasType("fire") ? 0.5 : 1;
+						if (partyHasType("grass") || partyHasType("bug")) {
+							miniscore *= fe("flowergarden5") ? 6 : 2;
+						}
+					}
+				}
+			}
 			case 0xa0 -> miniscore = permaCrit(initial[index]);
 			case 0x165 -> miniscore = a.has("laserfocus") ? 0 : permaCrit(initial[index]);
 			case 0x319 -> miniscore = permaCrit(initial[index]) * multiHit();
-			case 0xa5 -> miniscore = neverMiss(initial[index]);
+			case 0xa5 -> {
+				miniscore = neverMiss(initial[index]);
+				if (m.id.equals("falsesurrender") && fe("chess")) {
+					miniscore *= taunt();
+				}
+			}
+			case 0xa4 -> {
+				if (options.terrain()) {
+					miniscore = secretPower();
+				}
+			}
 			case 0xa6 -> {
 				if (a.hasMove("inferno") || a.hasMove("zapcannon") || a.hasMove("dynamicpunch")) {
 					miniscore *= 3;
@@ -2346,6 +4492,10 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 					miniscore *= 10;
 				}
 				miniscore *= (1 + 0.1 * Math.min(0, a.stages[5])) * (1 + 0.1 * o.stages[6]);
+				if (fe("psyterrain") && m.id.equals("mindreader")) {
+					miniscore *= selfBoost(0, 0, 2, 0, 0, 0, 0);
+					score += a.stages[2] < 6 ? 10 : 0;
+				}
 			}
 			case 0xa7 -> {
 				if (o.has("foresight")) {
@@ -2362,6 +4512,11 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 				}
 			}
 			case 0xa8 -> {
+				double extra = 1;
+				if (fe("psyterrain", "holy", "fairytale")) {
+					score += a.stages[2] < 6 ? 10 : 0;
+					extra = selfBoost(0, 0, 2, 0, 0, 0, 0);
+				}
 				if (o.has("miracleeye")) {
 					miniscore = 0;
 				} else {
@@ -2373,9 +4528,11 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 						}
 					}
 				}
+				miniscore *= extra;
 			}
 			case 0xa9 -> miniscore = 1 + 0.05 * (Math.max(0, o.stages[6]) + Math.max(0, o.stages[1]) + Math.max(0, o.stages[3]));
-			case 0xab -> miniscore = o.ability().equals("galewings") && o.hp >= o.maxHp || o.ability().equals("prankster") || memoryPriority(o)
+			case 0xab -> miniscore = o.ability().equals("galewings") && (o.hp >= o.maxHp || fe("mountain", "snowymountain") && strongWinds())
+					|| o.ability().equals("prankster") || memoryPriority(o)
 					? specialProtect() : 0;
 			case 0xac -> miniscore = 0;
 			case 0xad -> miniscore = feint();
@@ -2396,6 +4553,9 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 					score = Math.min(roughDamage(last, a, o) / Math.max(1, o.hp), 100);
 					if (!faster() && !a.ability().equals("prankster")) {
 						score *= 0.5;
+					}
+					if (f == 0xae && fe("mirror") && score != 0) {
+						score += 10 * selfBoost(1, 0, 1, 0, 0, 0, 1);
 					}
 				}
 			}
@@ -2448,7 +4608,7 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 			case 0xb5, 0xb6 -> {
 				boolean high = false;
 				for (double value : initial) {
-					high |= value > (f == 0xb5 ? 25 : 20);
+					high |= value > (f == 0xb5 ? 25 : fe("glitch") ? 40 : 20);
 				}
 				miniscore = reserves(a) > 0 ? 0 : high ? 0.5 : 1.5;
 			}
@@ -2491,29 +4651,49 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 			case 0xbd, 0xbf, 0xc0, 0x17E -> miniscore = multiHit();
 			case 0xbe -> miniscore = Math.pow(poison(), 1.2) * multiHit();
 			case 0xc1 -> miniscore = alive(a) > 0 ? multiHit() : 1;
-			case 0xc2 -> miniscore = hyperBeam();
+			case 0xc2 -> {
+				// Reborn: Meteor Assault is not a recharge move on Starlight.
+				if (!(m.id.equals("meteorassault") && fe("starlight"))) {
+					miniscore = hyperBeam();
+				}
+			}
 			case 0xc4 -> {
-				if (!weather.equals("sunnyday") && a.hasMove("sunnyday") && !weatherSuppressed() && !a.item().equals("powerherb")) {
+				if (!weather.equals("sunnyday") && a.hasMove("sunnyday") && !weatherSuppressed() && !a.item().equals("powerherb")
+						&& !fe("underwater", "newworld", "rainbow")) {
 					miniscore = 0.3;
-				} else if (!weather.equals("sunnyday")) {
+				} else if (!weather.equals("sunnyday") && !fe("rainbow")) {
 					miniscore = chargeTurn();
+				}
+				if (fe("darkcrystalcavern")) {
+					miniscore = 0;
 				}
 			}
 			case 0xc5 -> miniscore = paralysis() * chargeTurn();
 			case 0xc6 -> miniscore = burn() * chargeTurn();
 			case 0xc7 -> miniscore = flinch() * chargeTurn();
 			case 0xc8 -> miniscore = selfBoost(0, 1, 0, 0, 0, 0, 0) * chargeTurn();
-			case 0x308 -> miniscore = selfBoost(0, 0, 1, 0, 0, 0, 0) * chargeTurn();
-			case 0x13e -> miniscore = chargeTurn() * selfBoost(0, 0, 2, 2, 2, 0, 0);
+			case 0x308 -> miniscore = selfBoost(0, 0, 1, 0, 0, 0, 0) * (fe("starlight", "newworld") ? 1 : chargeTurn());
+			case 0x13e -> {
+				miniscore = (fe("starlight") ? 1 : chargeTurn()) * selfBoost(0, 0, 2, 2, 2, 0, 0);
+				if (fe("newworld")) {
+					miniscore *= !a.airborne() ? 2 : 1;
+					miniscore *= o.airborne() ? 2 : 1;
+					if (partyHasType("psychic") || partyHasType("fairy") || partyHasType("dark")) {
+						miniscore *= 2;
+						miniscore *= a.hasType("psychic") || a.hasType("fairy") || a.hasType("dark") ? 2 : 1;
+					}
+				}
+			}
 			case 0xc9 -> {
-				if (a.ability().equals("noguard") || o.ability().equals("noguard")) {
+				// Reborn: no charge turn is scored in a Cave.
+				if (!fe("cave") && noGuardLike()) {
 					if (memory(Set.of("thunder", "hurricane"))) {
 						miniscore *= 0.3;
 					}
 				}
 			}
 			case 0xca -> {
-				if (a.ability().equals("noguard") || o.ability().equals("noguard")) {
+				if (noGuardLike()) {
 					miniscore = twoTurn();
 					if (memory("earthquake")) {
 						miniscore *= 0.3;
@@ -2521,17 +4701,22 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 				}
 			}
 			case 0xcb -> {
-				if (a.ability().equals("noguard") || o.ability().equals("noguard")) {
-					miniscore = chargeTurn();
-				} else {
+				if (noGuardLike()) {
+					if (!fe("watersurface", "underwater")) {
+						miniscore = chargeTurn();
+					}
+				} else if (!fe("watersurface", "underwater")) {
 					miniscore = twoTurn();
 					if (memory("surf")) {
 						miniscore *= 0.3;
 					}
 				}
+				if (fe("murkwatersurface") && !a.hasType("poison") && !a.hasType("steel")) {
+					miniscore *= 0.3;
+				}
 			}
 			case 0xcc -> {
-				if (a.ability().equals("noguard") || o.ability().equals("noguard")) {
+				if (!fe("cave") && noGuardLike()) {
 					miniscore = twoTurn();
 					if (memory(Set.of("thunder", "hurricane"))) {
 						miniscore *= 0.3;
@@ -2544,11 +4729,49 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 					miniscore *= 1.1;
 				}
 			}
-			case 0xce -> miniscore = a.ability().equals("noguard") || o.ability().equals("noguard") ? chargeTurn() : twoTurn();
+			case 0xce -> {
+				miniscore = noGuardLike() ? chargeTurn() : twoTurn();
+				if (fe("cave")) {
+					miniscore = 0;
+				}
+			}
 			case 0xcf, 0xd0 -> {
 				miniscore = fireSpin();
 				if (f == 0xd0 && "dive".equals(charging.get(o.battler.getUuid()))) {
 					miniscore *= 1.3;
+				}
+				if (f == 0xcf) {
+					switch (m.id) {
+						case "firespin" -> miniscore *= fe("ashenbeach") ? 0.7 : fe("burning") ? 1.3 : 1;
+						case "sandtomb" -> {
+							miniscore *= fe("desert") ? 1.3 : 1;
+							if (fe("ashenbeach") && o.stages[5] >= -2) {
+								score += 10 * oppDrop(0, 0, 0, 0, 0, 1, 0);
+							}
+						}
+						case "infestation" -> miniscore *= fe("forest") ? 1.3 : 1; // (flower garden branch is dead code in Reborn)
+						case "thundercage" -> miniscore *= fe("electerrain") ? 1.3 : 1;
+						case "snaptrap" -> miniscore *= fe("grassy") ? 1.3 : 1;
+						default -> { }
+					}
+				} else {
+					if (fe("ashenbeach")) {
+						miniscore *= 0.7;
+					}
+					if (fe("watersurface", "underwater")) {
+						miniscore *= 1.3;
+						if (!o.has("confusion")) {
+							miniscore *= confuse();
+						}
+					}
+					if (fe("murkwatersurface")) {
+						if (miniscore == 0) {
+							miniscore += 10;
+						}
+						miniscore *= !a.hasType("poison") && !a.hasType("steel") ? 1.5 : 1;
+						miniscore *= !partyHasType("poison") ? 2 : 1;
+						miniscore *= partyHasType("water") ? 2 : 1;
+					}
 				}
 			}
 			case 0x180 -> miniscore = fireSpin() * oppDrop(0, 1, 0, 1, 0, 0, 0);
@@ -2572,7 +4795,12 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 					miniscore *= 1 + 0.05 * a.stages[2];
 				}
 			}
-			case 0xd3 -> miniscore = rollout();
+			case 0xd3 -> {
+				miniscore = rollout();
+				if (fe("icy") && (m.id.equals("rollout") || m.id.equals("iceball"))) {
+					score += 10 * selfBoost(0, 0, 0, 0, 1, 0, 0);
+				}
+			}
 			case 0xd4 -> miniscore = bide();
 			case 0xde -> miniscore = o.status().equals("slp") ? absorb(initial[index], f) : 0;
 			case 0xdf -> miniscore = 0;
@@ -2589,9 +4817,21 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 				double memento = a.hp >= a.maxHp ? 0.2 : (1 - a.hp / a.maxHp) * (a.hp * 4 < a.maxHp ? 1.3 : 1);
 				score = memento * oppDrop(2, 0, 2, 0, 0, 0, 0) * score;
 			}
-			case 0xe3, 0xe4 -> miniscore = healingWish();
+			case 0xe3, 0xe4 -> {
+				miniscore = healingWish();
+				if (fe("fairytale", "starlight")) {
+					miniscore *= 1.4;
+				} else if (f == 0xe4 && fe("newworld")) {
+					miniscore *= 2;
+				}
+			}
 			case 0xe6 -> miniscore = death() * grudge();
-			case 0xe8 -> miniscore *= endure();
+			case 0xe8 -> {
+				miniscore *= endure();
+				if (fe("burning", "murkwatersurface")) {
+					miniscore *= 0;
+				}
+			}
 			case 0xe9 -> {
 				if (score >= 100) {
 					miniscore = 0.1;
@@ -2610,7 +4850,7 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 			case 0x10a -> miniscore = brickBreak();
 			case 0x10d -> {
 				if (a.hasType("ghost")) {
-					miniscore = spooky();
+					miniscore = fe("holy") ? 0 : spooky();
 				} else {
 					miniscore = selfBoost(1, 1, 0, 0, 0, 0, 0) * selfDrop(score, 0, 0, 0, 0, 1);
 				}
@@ -2625,6 +4865,9 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 					miniscore *= 0.5;
 				}
 				miniscore *= Set.of("arenatrap", "shadowtag").contains(a.ability()) || o.has("trapped") ? 1.3 : 0.8;
+				if (fe("rainbow")) {
+					miniscore *= 0;
+				}
 			}
 			case 0x111 -> {
 				if (o.has("futuresight")) {
@@ -2668,7 +4911,18 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 				miniscore = stock == 0 ? 0 : recover(a.maxHp / 2) * selfDrop(score, 0, stock, 0, stock, 0);
 			}
 			case 0x115 -> miniscore = focusPunch();
-			case 0x118 -> miniscore = gravity();
+			case 0x118 -> {
+				miniscore = gravity();
+				if (!gravity && fe("newworld")) {
+					Set<String> floaters = Set.of("levitate", "solardiol", "lunaridol");
+					score *= !a.hasType("flying") && !floaters.contains(a.ability()) ? 2 : 1;
+					score *= o.hasType("flying") || floaters.contains(o.ability()) ? 2 : 1;
+					if (partyHasType("psychic") || partyHasType("fairy") || partyHasType("dark")) {
+						score *= 2;
+						score *= a.hasType("psychic") || a.hasType("fairy") || a.hasType("dark") ? 2 : 1;
+					}
+				}
+			}
 			case 0x119 -> {
 				if (a.has("magnetrise") || a.has("ingrain") || a.has("smackdown")) {
 					miniscore = 0;
@@ -2681,8 +4935,25 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 						miniscore *= 3;
 					}
 				}
+				if (fe("electerrain", "factory", "shortcircuit")) {
+					miniscore *= 1.3;
+				}
 			}
-			case 0x11a -> score = 0;
+			case 0x11a -> {
+				score = 0;
+				if (options.terrain() && !o.has("telekinesis") && !o.has("ingrain") && !o.has("smackdown") && !gravity
+						&& !Set.of("diglett", "dugtrio", "sandygast", "palossand").contains(o.species()) && !o.item().equals("ironball")) {
+					// Reborn's telecode (the field part is the Psychic Terrain drop).
+					score = initial[index];
+					score += a.moves.stream().anyMatch(x -> x.accuracy <= 70) ? 10 : 0;
+					score *= a.hasMove("zapcannon") || a.hasMove("inferno") ? 2 : 1;
+					score *= a.moves.stream().anyMatch(x -> !x.status && moveType(x, a, false).equals("ground")) ? 0.5 : 1;
+					if (fe("psyterrain")) {
+						double drop = oppDrop(0, 2, 0, 0, 2, 0, 0);
+						score *= drop > 0 ? drop : 1;
+					}
+				}
+			}
 			case 0x11c -> miniscore = smackDown();
 			case 0x123 -> {
 				boolean shares = false;
@@ -2704,11 +4975,30 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 			}
 			case 0x137 -> {
 			}
-			case 0x138 -> miniscore = oppDrop(1, 0, 1, 0, 0, 0, 0);
-			case 0x13b -> miniscore = oppDrop(0, 0, 2, 0, 0, 0, 0);
-			case 0x13f -> miniscore = o.status().equals("psn") || o.status().equals("tox") ? oppDrop(1, 0, 1, 0, 1, 0, 0) : 0;
-			case 0x142 -> miniscore = Math.max(1 + 0.1 * stageSum(o, 0), 0);
-			case 0x143 -> miniscore = oppTypeChange("grass");
+			case 0x138 -> miniscore = m.id.equals("nobleroar") && fe("fairytale", "dragonsden") ? oppDrop(2, 0, 2, 0, 0, 0, 0)
+					: oppDrop(1, 0, 1, 0, 0, 0, 0);
+			case 0x13b -> miniscore = fe("electerrain") ? oppDrop(0, 0, 3, 0, 0, 0, 0) : oppDrop(0, 0, 2, 0, 0, 0, 0);
+			case 0x13f -> miniscore = o.status().equals("psn") || o.status().equals("tox")
+					|| fe("corrosive", "corrosivemist", "wasteland", "murkwatersurface") ? oppDrop(1, 0, 1, 0, 1, 0, 0) : 0;
+			case 0x142 -> {
+				miniscore = Math.max(1 + 0.1 * stageSum(o, 0), 0);
+				if (options.terrain() && canChangeFE("inverse")) {
+					for (String type : o.mon.types) {
+						double effect = typeEffect(type, a);
+						score *= effect > 1 ? 2 : effect == 0 ? 0.1 : effect < 1 ? 0.5 : 1;
+					}
+					for (String type : a.mon.types) {
+						double effect = typeEffect(type, o);
+						score *= effect > 1 ? 0.5 : effect == 0 ? 3 : effect < 1 ? 2 : 1;
+					}
+				}
+			}
+			case 0x143 -> {
+				miniscore = oppTypeChange("grass");
+				if (fe("forest", "fairytale")) {
+					miniscore *= spooky();
+				}
+			}
 			case 0x144 -> miniscore = oppTypeChange("ghost");
 			case 0x145 -> {
 				if (a.has("perish1") || a.has("perish2")) {
@@ -2732,7 +5022,24 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 				}
 			}
 			case 0x148, 0x153 -> miniscore = 0;
-			case 0x149, 0x150, 0x151 -> score = 0;
+			case 0x149 -> {
+				score = 0;
+				if (options.terrain()) {
+					// Reborn's craftyshieldcode (previousMove stands in for the user's last move).
+					score = initial[index];
+					if (m.id.equals(previousMove)) {
+						score *= 0.5;
+					} else {
+						score += o.moves.stream().allMatch(x -> !x.status) ? 10 : 0;
+						score *= a.hp >= a.maxHp ? 1.5 : 1;
+					}
+					if (fe("fairytale")) {
+						score += 25;
+						score *= selfBoost(0, 1, 0, 0, 1, 0, 0);
+					}
+				}
+			}
+			case 0x150, 0x151 -> score = 0;
 			case 0x152 -> miniscore = powder();
 			case 0x154 -> miniscore = a.turncount() == 0 && faster() ? protect() : 0;
 			case 0x155, 0x189 -> miniscore = meanLook();
@@ -2782,7 +5089,15 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 				}
 			}
 			case 0x174 -> miniscore = poison() * oppDrop(0, 0, 0, 0, 1, 0, 0);
-			case 0x175 -> miniscore = mindBlown(initial[index]);
+			case 0x175 -> {
+				miniscore = mindBlown(initial[index]);
+				if (fe("shortcircuit") && m.id.equals("steelbeam")) {
+					miniscore = death();
+				}
+				if (fe("misty", "swamp") && m.id.equals("mindblown")) {
+					miniscore *= 0;
+				}
+			}
 			case 0x177 -> miniscore = electricTerrain();
 			case 0x17A -> {
 				if (a.item().endsWith("berry")) {
@@ -2793,7 +5108,13 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 			}
 			case 0x17B -> {
 				if (!a.has("noretreat")) {
-					miniscore = selfBoost(1, 1, 1, 1, 1, 0, 0);
+					miniscore = fe("chess") ? selfBoost(2, 0, 2, 0, 2, 0, 0) : selfBoost(1, 1, 1, 1, 1, 0, 0);
+					if (fe("chess")) {
+						if (itemWorks(a) && !a.item().equals("whiteherb")) {
+							miniscore *= selfDrop(score, 0, 1, 0, 1, 0);
+						}
+						miniscore *= itemWorks(a) && a.item().equals("whiteherb") ? 1.3 : 0.8;
+					}
 				} else {
 					score = 0;
 				}
@@ -2802,27 +5123,46 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 				miniscore = oppDrop(0, 0, 0, 0, 1, 0, 0);
 				if (!o.has("tarshot") && ExpertBattleAI.effectiveness(ElementalTypes.get("fire"), o.mon, null) != 0
 						&& !o.ability().equals("flashfire") && partyHasType("fire")) {
-					miniscore *= 1.2;
+					miniscore *= fe("watersurface") ? 1 : 1.2;
+				}
+				if (fe("murkwatersurface")) {
+					double side = poison();
+					miniscore *= side > 1 ? side : 1;
 				}
 			}
 			case 0x17D -> miniscore = oppTypeChange("psychic");
 			case 0x17F -> miniscore = teaTime();
 			case 0x182 -> miniscore = defog() * hazardRemoval();
 			case 0x183 -> {
-				miniscore = Math.pow(selfBoost(1, 1, 1, 1, 1, 0, 0), 1.2);
+				boolean bigTop = fe("bigtop");
+				miniscore = Math.pow(bigTop ? selfBoost(2, 2, 2, 2, 2, 0, 0) : selfBoost(1, 1, 1, 1, 1, 0, 0), 1.2);
 				if (a.moves.stream().noneMatch(x -> !x.status && isPriority(x, a)) && !faster()) {
 					miniscore *= 0.3;
 				}
 				if (a.turncount() < 1) {
 					miniscore *= 1.2;
 				}
-				if (a.hp / a.maxHp <= 0.333) {
+				if (a.hp / a.maxHp <= 0.333 || bigTop && a.hp / a.maxHp <= 0.5) {
 					miniscore = 1;
 				}
 			}
 			case 0x185 -> miniscore = o.ability().equals("contrary") ? oppDrop(2, 0, 2, 0, 0, 0, 0) : oppBoost(false, 2, 0, 2, 0, 0);
 			case 0x186 -> miniscore = selfBoost(0, 0, 0, 0, 1, 0, 0);
-			case 0x187, 0x318 -> miniscore = recover(a.maxHp / 4);
+			case 0x187 -> {
+				miniscore = recover(fe("rainbow", "holy") ? a.maxHp / 2 : a.maxHp / 4);
+				if (fe("corrosivemist") && !a.hasType("poison") && !a.hasType("steel")) {
+					miniscore *= 0.5;
+				}
+				if (fe("watersurface")) {
+					miniscore *= aquaRing(0xda);
+				}
+			}
+			case 0x318 -> miniscore = recover(a.maxHp / 4);
+			case 0x306 -> {
+				if (options.terrain()) {
+					miniscore = fe().isEmpty() ? 0 : fieldDisrupt(a, o, fe(), false);
+				}
+			}
 			case 0x188 -> miniscore = protectEffect();
 			case 0x307 -> miniscore = multiHit() * selfBoost(0, 0, 0, 0, 1, 0, 0) * selfDrop(score, 0, 1, 0, 0, 0);
 			case 0x309, 0x502 -> miniscore = poison();
@@ -2840,12 +5180,19 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 			}
 			case 0x316 -> miniscore = knockOff();
 			case 0x500 -> miniscore = (sleep() + poison() + paralysis()) / 3;
-			case 0x501 -> miniscore = selfBoost(1, 1, 0, 0, 1, 0, 0);
+			case 0x501 -> miniscore = fe("bigtop") ? selfBoost(2, 2, 0, 0, 2, 0, 0) : selfBoost(1, 1, 0, 0, 1, 0, 0);
 			case 0x503 -> miniscore = oppDrop(0, 1, 0, 0, 0, 0, 0) * flinch();
 			case 0x504 -> miniscore = burn();
-			case 0x505 -> miniscore = selfBoost(0, 0, 1, 1, 0, 0, 0) * Math.max(refresh(), 1);
-			case 0x506 -> miniscore = jump(score) * confuse();
-			case 0x207 -> miniscore = selfBoost(0, 0, 1, 0, 1, 0, 0);
+			case 0x505 -> miniscore = (fe("watersurface", "underwater") ? selfBoost(0, 0, 2, 2, 0, 0, 0) : selfBoost(0, 0, 1, 1, 0, 0, 0))
+					* Math.max(refresh(), 1);
+			case 0x506 -> {
+				miniscore = jump(score);
+				if (options.terrain() && !fe("inverse") && partyHasAny(o, "ghost")) {
+					miniscore *= 0.5;
+				}
+				miniscore *= confuse();
+			}
+			case 0x207 -> miniscore = fe("bigtop") ? selfBoost(0, 0, 2, 0, 2, 0, 0) : selfBoost(0, 0, 1, 0, 1, 0, 0);
 			case 0x208 -> miniscore = absorb(initial[index], f) * poison();
 			case 0x20A -> miniscore = oppDrop(0, 0, 0, 0, 1, 0, 0);
 			case 0x20B -> miniscore = (selfBoost(0, 2, 0, 0, 0, 0, 0) + selfBoost(0, 0, 0, 2, 0, 0, 0)) / 2;
@@ -3086,6 +5433,9 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 		if (trickRoom && a.speed() > rough(o, Stats.SPEED)) {
 			miniscore *= 1.3;
 		}
+		if (!fe().isEmpty() && rebornTurns > 0 && fieldDisrupt(a, o, fe(), false) > 1.0) {
+			miniscore *= 1.3;
+		}
 		Map<String, Integer> theirs = conditions(false);
 		if (theirs.containsKey("reflect") || theirs.containsKey("lightscreen") || theirs.containsKey("auroraveil")) {
 			miniscore *= 1.3;
@@ -3105,6 +5455,9 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 		}
 		if (o.ability().equals("steadfast")) {
 			miniscore *= 0.3;
+		}
+		if (fe("rocky")) {
+			miniscore *= 1.1;
 		}
 		return reduceWhenKills(serene(miniscore));
 	}
@@ -3327,7 +5680,7 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 			stats[i] = Math.min(6 - a.stages[i], stats[i]);
 		}
 		if (stats[0] != 0 || stats[2] != 0) {
-			if (!physical) {
+			if (!physical && !fe("psyterrain")) {
 				stats[0] = 0;
 			}
 			if (!special) {
@@ -3388,7 +5741,7 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 					if (memoryPriority(o)) {
 						miniscore *= 0.6;
 					}
-					if (o.ability().equals("speedboost")) {
+					if (speedGrowing(o)) {
 						miniscore *= 0.6;
 					}
 				}
@@ -3474,7 +5827,8 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 				}
 				case 6 -> {
 					tank = true;
-					if (o.ability().equals("noguard") || a.ability().equals("noguard") || memoryOf(o).stream().anyMatch(x -> x.accuracy == 0)) {
+					if (o.ability().equals("noguard") || a.ability().equals("noguard") || memoryOf(o).stream().anyMatch(x -> x.accuracy == 0)
+							|| o.ability().equals("fairyaura") && fe("fairytale")) {
 						miniscore *= 0.2;
 					}
 					if (a.item().equals("brightpowder") || a.item().equals("laxincense")) {
@@ -3584,7 +5938,7 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 			if (memoryPriority(o)) {
 				miniscore *= 0.6;
 			}
-			if (o.ability().equals("speedboost")) {
+			if (o.ability().equals("speedboost") || speedGrowing(o) && stats[4] < 2) {
 				miniscore *= 0.6;
 			}
 			if (notOHKO(a, o)) {
@@ -3746,7 +6100,9 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 				}
 			}
 		} else if (stats[2] != 0) {
-			if (score < 100) {
+			if (fe("glitch") && specialDefenceHigher(a)) {
+				miniscore *= 1.4;
+			} else if (score < 100) {
 				miniscore *= 0.9;
 				if (memoryHealing(o)) {
 					miniscore *= 0.5;
@@ -3770,6 +6126,15 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 			miniscore = 1;
 		}
 		return miniscore;
+	}
+
+	/** Reborn's {@code getSpecialStat(which_is_higher: true) == SPDEF} (items and weather multipliers, staged stats). */
+	private boolean specialDefenceHigher(B b) {
+		double spatk = b.spatk() * stageMul(b.stages[2]) * (b.item().equals("choicespecs") ? 1.5 : 1)
+				* (b.ability().equals("solarpower") && weather.equals("sunnyday") ? 1.5 : 1);
+		double spdef = b.mon.stat(Stats.SPECIAL_DEFENCE) * stageMul(b.stages[3]) * (b.item().equals("assaultvest") ? 1.5 : 1)
+				* (weather.equals("sandstorm") && b.hasType("rock") ? 1.5 : 1);
+		return !(spatk > spdef);
 	}
 
 	/** Reborn's {@code oppstatdrop}. */
@@ -4039,7 +6404,14 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 				}
 			}
 			if (own.containsKey("stealthrock")) {
-				miniscore += rock >= 4 ? 1.5 : rock >= 2 ? 1 : 0;
+				// Reborn: on the Inverse field the effectiveness is flipped (switcheff).
+				double rockEffect = fe("inverse") ? (rock == 0 ? 4 : 1 / rock) : rock;
+				boolean deep = fe("rocky", "cave");
+				if (rockEffect >= 4) {
+					miniscore += 1.5 + (deep ? 3 : 0);
+				} else if (rockEffect >= 2) {
+					miniscore += 1 + (deep ? 2 : 0);
+				}
 			}
 			if (hpMove) {
 				if (own.containsKey("stealthrock")) {
@@ -4095,6 +6467,9 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 		if (weatherSuppressed()) {
 			return none();
 		}
+		if (fe("newworld", "underwater")) {
+			return damaging() ? 1 : 0;
+		}
 		double miniscore = 1.0;
 		if (notOHKO(a, o)) {
 			miniscore *= 1.3;
@@ -4121,7 +6496,7 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 			return none();
 		}
 		double miniscore = 1.0;
-		if (a.item().equals("heatrock")) {
+		if (a.item().equals("heatrock") || fe("desert", "mountain", "snowymountain")) {
 			miniscore *= 1.3;
 		}
 		if (!weather.isEmpty()) {
@@ -4165,7 +6540,7 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 			return 0;
 		}
 		double miniscore = 1.0;
-		if (a.item().equals("damprock")) {
+		if (a.item().equals("damprock") || fe("bigtop")) {
 			miniscore *= 1.3;
 		}
 		if (!weather.isEmpty()) {
@@ -4203,7 +6578,7 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 			return 0;
 		}
 		double miniscore = 1.0;
-		if (a.item().equals("smoothrock")) {
+		if (a.item().equals("smoothrock") || fe("desert", "ashenbeach")) {
 			miniscore *= 1.3;
 		}
 		if (!weather.isEmpty()) {
@@ -4238,8 +6613,11 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 		if (weather.equals("hail") || weather.equals("snow")) {
 			return 0;
 		}
+		if (fe("superheated")) {
+			return damaging() ? 1 : 0;
+		}
 		double miniscore = 1.0;
-		if (a.item().equals("icyrock")) {
+		if (a.item().equals("icyrock") || fe("icy", "snowymountain")) {
 			miniscore *= 1.3;
 		}
 		if (!weather.isEmpty()) {
@@ -4268,10 +6646,16 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 	}
 
 	private double electricTerrain() {
-		if (terrain.equals("electricterrain")) {
+		double miniscore = 1;
+		if (options.terrain()) {
+			// Reborn: the terrain move changes the field (non-Rejuv branch).
+			if (!canChangeFE("electerrain")) {
+				return damaging() ? 1 : 0;
+			}
+			miniscore = fieldDisrupt(a, o, fe(), false);
+		} else if (terrain.equals("electricterrain")) {
 			return 0;
 		}
-		double miniscore = 1;
 		if (a.ability().equals("surgesurfer")) {
 			miniscore *= 1.5;
 		}
@@ -4294,10 +6678,16 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 	}
 
 	private double grassyTerrain() {
-		if (terrain.equals("grassyterrain")) {
+		double miniscore = 1;
+		if (options.terrain()) {
+			// Reborn: the terrain move changes the field (non-Rejuv branch).
+			if (!canChangeFE("grassy")) {
+				return damaging() ? 1 : 0;
+			}
+			miniscore = fieldDisrupt(a, o, fe(), false);
+		} else if (terrain.equals("grassyterrain")) {
 			return 0;
 		}
-		double miniscore = 1;
 		if (a.roles.contains("physicalwall") || a.roles.contains("specialwall")) {
 			miniscore *= 1.5;
 		}
@@ -4334,10 +6724,16 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 	}
 
 	private double mistyTerrain() {
-		if (terrain.equals("mistyterrain")) {
+		double miniscore = 1;
+		if (options.terrain()) {
+			// Reborn quirk, kept: {@code return 0 if canChangeFE?(:MISTY)} (the test is the wrong way round).
+			if (canChangeFE("misty")) {
+				return 0;
+			}
+			miniscore = fieldDisrupt(a, o, fe(), false);
+		} else if (terrain.equals("mistyterrain")) {
 			return 0;
 		}
-		double miniscore = 1;
 		if (partyHasType("fairy")) {
 			miniscore *= 2;
 		}
@@ -4357,10 +6753,16 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 	}
 
 	private double psychicTerrain() {
-		if (terrain.equals("psychicterrain")) {
+		double miniscore = 1;
+		if (options.terrain()) {
+			// Reborn: the terrain move changes the field (non-Rejuv branch).
+			if (!canChangeFE("psyterrain")) {
+				return damaging() ? 1 : 0;
+			}
+			miniscore = fieldDisrupt(a, o, fe(), false);
+		} else if (terrain.equals("psychicterrain")) {
 			return 0;
 		}
-		double miniscore = 1;
 		if (a.ability().equals("telepathy")) {
 			miniscore *= 1.5;
 		}
@@ -4396,7 +6798,7 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 				miniscore *= 0.4;
 			}
 		}
-		if (o.ability().equals("speedboost")) {
+		if (speedGrowing(o)) {
 			miniscore *= 0.5;
 		}
 		if (trickRoom || memory("trickroom")) {
@@ -4416,7 +6818,8 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 		if (f == 0xA2 && own.containsKey("reflect") || f == 0xA3 && own.containsKey("lightscreen") || f == 0x15b && own.containsKey("auroraveil")) {
 			return 0;
 		}
-		if (f == 0x15b && !(weather.equals("hail") || weather.equals("snow"))) {
+		if (f == 0x15b && !(weather.equals("hail") || weather.equals("snow")
+				|| fe("snowymountain", "mirror", "starlight", "darkcrystalcavern", "rainbow", "icy", "crystalcavern"))) {
 			return 0;
 		}
 		double miniscore = 1.2;
@@ -4430,7 +6833,7 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 		} else if (f == 0xA3) {
 			miniscore *= attack * 1.1 < special ? 1.3 : attack * 0.6 > special ? 0.5 : 0.9;
 		}
-		if (a.item().equals("lightclay")) {
+		if (a.item().equals("lightclay") || fe("mirror")) {
 			miniscore *= 1.1;
 		}
 		if (fasterWith()) {
@@ -4480,6 +6883,9 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 		}
 		double miniscore = 0.6;
 		if (trickRoom && !faster()) {
+			miniscore *= 1.3;
+		}
+		if (!fe().isEmpty() && rebornTurns > 0 && fieldDisrupt(a, o, fe(), false) > 1.0) {
 			miniscore *= 1.3;
 		}
 		Map<String, Integer> foe = conditions(false);
@@ -4639,6 +7045,7 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 			return 0.2;
 		}
 		double miniscore = faster(m, old, a, o) || old.status ? 2.0 : 0.2;
+		miniscore *= fe("bigtop") ? 1.5 : 1;
 		double damage = roughDamage(old, o, a);
 		if (damage > a.hp) {
 			miniscore *= 0.3;
@@ -5436,7 +7843,7 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 
 	private double neverMiss(double score) {
 		double miniscore = score >= 110 ? 1.05 : 1.0;
-		if (a.ability().equals("noguard") || o.ability().equals("noguard")) {
+		if (a.ability().equals("noguard") || o.ability().equals("noguard") || a.ability().equals("fairyaura") && fe("fairytale")) {
 			return miniscore;
 		}
 		if (a.stages[5] < 0) {
@@ -5824,11 +8231,17 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 
 	private double hyperBeam() {
 		double miniscore = 1.0;
+		if (fe("glitch") && initial[index] >= 110) {
+			miniscore *= 1.3;
+		}
 		if (initial[index] < 100) {
 			miniscore *= 0.5;
 			if (memoryHealing(o)) {
 				miniscore *= 0.5;
 			}
+		}
+		if (fe("glitch")) {
+			return miniscore;
 		}
 		if (greatMoves()) {
 			miniscore *= 0.3;
@@ -6369,6 +8782,9 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 	}
 
 	private double focusPunch() {
+		if (fe("electerrain")) {
+			return 0;
+		}
 		double miniscore = 1.0;
 		List<Mv> seen = memoryOf(o);
 		boolean breaks = seen.stream().anyMatch(x -> x.sound() && !x.status || x.multiHit());
@@ -6429,7 +8845,7 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 	}
 
 	private double wonderRoom() {
-		double miniscore = 1.0;
+		double miniscore = fe("newworld", "psyterrain") ? 1.3 : 1.0;
 		boolean myDefence = a.mon.stat(Stats.DEFENCE) > a.mon.stat(Stats.SPECIAL_DEFENCE);
 		if (rough(o, Stats.ATTACK) > rough(o, Stats.SPECIAL_ATTACK)) {
 			miniscore *= myDefence ? 0.5 : 2;
@@ -6937,6 +9353,505 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 		return canKillFirst(in, opponent);
 	}
 
+	/** One more stat stage on a switching-in clone (Reborn adds them without a cap here; the clone keeps -6..6). */
+	private static void boost(B mon, int stat, int by) {
+		mon.stages[stat] = Math.max(-6, Math.min(6, mon.stages[stat] + by));
+	}
+
+	/**
+	 * Reborn's {@code pbStatChangingSwitch}: the stages a Pokémon has when it comes in (Sticky Web, the field's seed, the
+	 * abilities that react to the field). Only with the terrain setting (it is Reborn's whole entry rule, not a field branch).
+	 * Not ported: Rejuvenation fields, crests, Deep Earth, Dimensional, Sky, Infernal, Colosseum, Unburden bookkeeping.
+	 */
+	private void statChangingSwitch(B mon) {
+		if (!options.terrain()) {
+			return;
+		}
+		String ability = mon.ability();
+		if (conditions(true).containsKey("stickyweb") && !mon.airborne()) {
+			if (!(mon.item().equals("whiteherb") || ability.equals("whitesmoke") || ability.equals("clearbody")
+					|| mon.item().equals("heavydutyboots"))) {
+				boost(mon, 4, fe("forest") ? -2 : -1);
+			}
+		}
+		// The field's seed.
+		com.google.gson.JsonObject data = com.mystaria.events.reborn.LeagueReborn.fieldData(fe());
+		com.google.gson.JsonObject seed = data != null && data.has("seed") && data.get("seed").isJsonObject() ? data.getAsJsonObject("seed") : null;
+		if (seed != null && seed.has("item") && mon.item().equals(seed.get("item").getAsString()) && seed.has("stats")) {
+			List<String> keys = List.of("atk", "def", "spa", "spd", "spe", "accuracy", "evasion");
+			for (Map.Entry<String, com.google.gson.JsonElement> entry : seed.getAsJsonObject("stats").entrySet()) {
+				int stat = keys.indexOf(entry.getKey());
+				if (stat >= 0) {
+					boost(mon, stat, entry.getValue().getAsInt());
+				}
+			}
+		}
+		boolean fairytale = fe("fairytale");
+		if (ability.equals("intrepidsword")) {
+			boost(mon, 0, fairytale ? 2 : 1);
+			boost(mon, 2, fairytale ? 1 : 0);
+		}
+		if (ability.equals("dauntlessshield")) {
+			boost(mon, 1, fairytale ? 2 : 1);
+			boost(mon, 3, fairytale ? 1 : 0);
+		}
+		if (ability.equals("prismpower")) {
+			for (int stat = 0; stat < 5; stat++) {
+				boost(mon, stat, 1);
+			}
+		}
+		if (ability.equals("stancechange") && fairytale) {
+			boost(mon, 1, 1);
+		}
+		if (fairytale) {
+			if (Set.of("magicguard", "magicbounce", "powerofalchemy", "mirrorarmor", "pastelveil").contains(ability)) {
+				boost(mon, 3, 1);
+			}
+			if (Set.of("battlearmor", "shellarmor", "powerofalchemy").contains(ability)) {
+				boost(mon, 1, 1);
+			}
+			if (ability.equals("magician")) {
+				boost(mon, 2, 1);
+			}
+		}
+		if (fe("starlight") && ability.equals("illuminate")) {
+			boost(mon, 2, 2);
+		}
+		if (fe("dragonsden") && ability.equals("magmaarmor")) {
+			boost(mon, 1, 1);
+			boost(mon, 3, 1);
+		}
+		if (fe("misty", "corrosivemist") && ability.equals("watercompaction")) {
+			boost(mon, 1, 2);
+		}
+		if (fe("mirror")) {
+			if (Set.of("sandveil", "snowcloak", "tangledfeet", "magicbounce", "colorchange").contains(ability)) {
+				boost(mon, 6, 1);
+			}
+			if (ability.equals("illusion")) {
+				boost(mon, 6, 2);
+			}
+			if (ability.equals("keeneye") || ability.equals("compoundeyes")) {
+				boost(mon, 5, 1);
+			}
+		}
+		if (fe("psyterrain") && (ability.equals("forewarn") || ability.equals("anticipation"))) {
+			boost(mon, 2, 2);
+		}
+		// Mimicry: the type of the field (Reborn: field.mimicry).
+		if (ability.equals("mimicry")) {
+			com.google.gson.JsonObject own = com.mystaria.events.reborn.LeagueReborn.fieldData(fe().isEmpty() ? "indoor" : fe());
+			if (own != null && own.has("mimicry")) {
+				mon.mon.types.clear();
+				mon.mon.types.add(own.get("mimicry").getAsString().toLowerCase(Locale.ROOT));
+			}
+		}
+	}
+
+	/** Reborn's {@code accuracyWeatherAbilityActive?}: Sand Veil / Snow Cloak hiding the Pokémon (the field counts at BESTSKILL). */
+	private boolean accuracyWeatherAbilityActive(B battler) {
+		return battler.ability().equals("sandveil") && (weather.equals("sandstorm") || fe("desert", "ashenbeach"))
+				|| battler.ability().equals("snowcloak") && (weather.equals("hail") || fe("icy", "snowymountain"));
+	}
+
+	/** Whether the Pokémon is one of the given types. */
+	private static boolean hasAny(B b, String... types) {
+		for (String type : types) {
+			if (b.hasType(type)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Reborn's {@code pbPartyHasType?}: a Pokémon of the type still standing in {@code who}'s party. */
+	private static boolean partyHasAny(B who, String... types) {
+		for (BattlePokemon pokemon : who.battler.getActor().getPokemonList()) {
+			if (pokemon.getHealth() <= 0) {
+				continue;
+			}
+			for (ElementalType elemental : pokemon.getEffectedPokemon().getTypes()) {
+				for (String type : types) {
+					if (elemental.getName().equalsIgnoreCase(type)) {
+						return true;
+					}
+				}
+			}
+		}
+		return false;
+	}
+
+	/** Reborn's {@code getFieldDisruptScore}: how good {@code field} is for the AI against its opponent, ×0.01 at the end. */
+	private double fieldDisrupt(B attacker, B opponent, String field, boolean violent) {
+		double score = 100;
+		Set<String> aroles = attacker.roles;
+		Set<String> oroles = opponent.roles;
+		switch (field) {
+			case "electerrain" -> {
+				score *= hasAny(opponent, "electric") ? 1.5 : 1;
+				score *= hasAny(attacker, "electric") ? 0.5 : 1;
+				score *= partyHasAny(attacker, "electric") ? 0.5 : 1;
+				score *= opponent.ability().equals("surgesurfer") ? 1.3 : 1;
+				score *= attacker.ability().equals("surgesurfer") ? 0.7 : 1;
+			}
+			case "grassy" -> {
+				score *= hasAny(opponent, "grass") ? 1.5 : 1;
+				score *= hasAny(attacker, "grass") ? 0.5 : 1;
+				score *= hasAny(opponent, "fire") ? 1.8 : 1;
+				score *= hasAny(attacker, "fire") ? 0.2 : 1;
+				score *= partyHasAny(attacker, "grass") ? 0.5 : 1;
+				score *= partyHasAny(attacker, "fire") ? 0.2 : 1;
+				score *= hasAny(attacker, "water") ? 1.3 : 1;
+				score *= partyHasAny(attacker, "water") ? 1.5 : 1;
+				score *= aroles.contains("specialwall") || aroles.contains("physicalwall") ? 0.8 : 1;
+				score *= oroles.contains("specialwall") || oroles.contains("physicalwall") ? 1.2 : 1;
+			}
+			case "misty" -> {
+				score *= attacker.spatk() > attacker.attack() && hasAny(opponent, "fairy") ? 1.3 : 1;
+				score *= hasAny(attacker, "fairy") && opponent.spatk() > opponent.attack() ? 0.7 : 1;
+				score *= hasAny(opponent, "dragon") ? 0.5 : 1;
+				score *= hasAny(attacker, "dragon") ? 1.5 : 1;
+				score *= partyHasAny(attacker, "fairy") ? 0.7 : 1;
+				score *= partyHasAny(attacker, "dragon") ? 1.5 : 1;
+				// Reborn: x1.8 while the field counter is 1 (not ported: field counters are not tracked).
+			}
+			case "darkcrystalcavern" -> {
+				score *= hasAny(opponent, "dark", "ghost") ? 1.3 : 1;
+				score *= hasAny(attacker, "dark", "ghost") ? 0.7 : 1;
+				score *= partyHasAny(attacker, "dark", "ghost") ? 0.7 : 1;
+			}
+			case "chess" -> {
+				score *= hasAny(opponent, "psychic") ? 1.3 : 1;
+				score *= hasAny(attacker, "psychic") ? 0.7 : 1;
+				score *= partyHasAny(attacker, "psychic") ? 0.7 : 1;
+				score *= attacker.speed() > opponent.speed() ? 1.3 : 0.7;
+			}
+			case "bigtop" -> {
+				score *= hasAny(opponent, "fighting") ? 1.5 : 1;
+				score *= hasAny(attacker, "fighting") ? 0.5 : 1;
+				score *= partyHasAny(attacker, "fighting") ? 0.5 : 1;
+				score *= opponent.ability().equals("dancer") ? 1.5 : 1;
+				score *= attacker.ability().equals("dancer") ? 0.5 : 1;
+				score *= attacker.hasMove("sing") || attacker.hasMove("dragondance") || attacker.hasMove("quiverdance") ? 0.5 : 1;
+				score *= memoryHas(opponent, Set.of("sing", "dragondance", "quiverdance")) ? 1.5 : 1;
+			}
+			case "burning" -> {
+				score *= hasAny(opponent, "fire") ? 1.8 : 1;
+				if (hasAny(attacker, "fire")) {
+					score *= 0.2;
+				} else {
+					score *= 1.5;
+					score *= hasAny(attacker, "grass", "ice", "bug", "steel") ? 1.8 : 1;
+				}
+				score *= partyHasAny(attacker, "fire") ? 0.2 : 1;
+				score *= partyHasAny(attacker, "grass", "ice", "bug", "steel") ? 1.5 : 1;
+			}
+			case "swamp" -> {
+				score *= attacker.hasMove("sleeppowder") ? 0.7 : 1;
+				score *= memoryHas(opponent, Set.of("sleeppowder")) ? 1.3 : 1;
+			}
+			case "rainbow" -> {
+				score *= hasAny(opponent, "normal") ? 1.5 : 1;
+				score *= hasAny(attacker, "normal") ? 0.5 : 1;
+				score *= partyHasAny(attacker, "normal") ? 0.5 : 1;
+				score *= opponent.ability().equals("cloudnine") ? 1.4 : 1;
+				score *= attacker.ability().equals("cloudnine") ? 0.6 : 1;
+				score *= attacker.hasMove("sonicboom") ? 0.8 : 1;
+				score *= memoryHas(opponent, Set.of("sonicboom")) ? 1.2 : 1;
+			}
+			case "corrosive" -> {
+				score *= hasAny(opponent, "poison") ? 1.3 : 1;
+				score *= hasAny(attacker, "poison") ? 0.7 : 1;
+				score *= partyHasAny(attacker, "poison") ? 0.7 : 1;
+				score *= opponent.ability().equals("corrosion") ? 1.5 : 1;
+				score *= attacker.ability().equals("corrosion") ? 0.5 : 1;
+				score *= attacker.hasMove("sleeppowder") ? 0.7 : 1;
+				score *= memoryHas(opponent, Set.of("sleeppowder")) ? 1.3 : 1;
+			}
+			case "corrosivemist" -> {
+				if (violent) {
+					boolean guarded = opponent.has("protect") || opponent.has("endure") || opponent.has("matblock");
+					String charge = charging.get(opponent.battler.getUuid());
+					boolean away = charge != null && TWO_TURN.contains(charge) && faster(null, null, attacker, opponent);
+					if (!guarded && !away && !opponent.ability().equals("flashfire")) {
+						score *= attacker.hp / attacker.maxHp < 0.2 ? 2 : 1;
+						score *= reserves(opponent) == 0 ? 5 : 1;
+					}
+				}
+				score *= hasAny(opponent, "poison") ? 1.3 : 1;
+				if (hasAny(attacker, "poison")) {
+					score *= 0.7;
+				} else if (!hasAny(attacker, "steel")) {
+					score *= 1.4;
+				}
+				score *= !partyHasAny(attacker, "poison") ? 1.4 : 1;
+				score *= opponent.ability().equals("corrosion") ? 1.5 : 1;
+				score *= attacker.ability().equals("corrosion") ? 0.5 : 1;
+				score *= hasAny(opponent, "fire") ? 1.5 : 1;
+				score *= hasAny(attacker, "fire") ? 0.8 : 1;
+				score *= partyHasAny(attacker, "fire") ? 0.8 : 1;
+			}
+			case "desert" -> {
+				score *= attacker.spatk() > attacker.attack() && hasAny(opponent, "ground") ? 1.3 : 1;
+				score *= opponent.spatk() > opponent.attack() && hasAny(attacker, "ground") ? 0.7 : 1;
+				score *= hasAny(attacker, "electric", "water") ? 1.5 : 1;
+				score *= hasAny(opponent, "electric") ? 0.5 : 1;
+				score *= partyHasAny(attacker, "ground") ? 0.7 : 1;
+				score *= partyHasAny(attacker, "water", "electric") ? 1.5 : 1;
+				score *= opponent.ability().equals("sandrush") && !weather.equals("sandstorm") ? 1.3 : 1;
+				score *= attacker.ability().equals("sandrush") && !weather.equals("sandstorm") ? 0.7 : 1;
+			}
+			case "icy" -> {
+				score *= hasAny(opponent, "ice") ? 1.3 : 1;
+				score *= hasAny(attacker, "ice") ? 0.5 : 1;
+				score *= partyHasAny(attacker, "ice") ? 0.5 : 1;
+				score *= hasAny(opponent, "fire") ? 0.5 : 1;
+				score *= hasAny(attacker, "fire") ? 1.1 : 1;
+				score *= partyHasAny(attacker, "fire") ? 1.1 : 1;
+				score *= opponent.ability().equals("slushrush") && !weather.equals("hail") ? 1.3 : 1;
+				score *= attacker.ability().equals("slushrush") && !weather.equals("hail") ? 0.7 : 1;
+			}
+			case "rocky" -> {
+				score *= hasAny(opponent, "rock") ? 1.5 : 1;
+				score *= hasAny(attacker, "rock") ? 0.5 : 1;
+				score *= partyHasAny(attacker, "rock") ? 0.5 : 1;
+			}
+			case "forest" -> {
+				score *= hasAny(opponent, "grass", "bug") ? 1.5 : 1;
+				score *= hasAny(attacker, "grass", "bug") ? 0.5 : 1;
+				score *= partyHasAny(attacker, "grass", "bug") ? 0.5 : 1;
+				score *= hasAny(opponent, "fire") ? 1.8 : 1;
+				score *= hasAny(attacker, "fire") ? 0.2 : 1;
+				score *= partyHasAny(attacker, "fire") ? 0.2 : 1;
+			}
+			case "superheated" -> {
+				score *= hasAny(opponent, "fire") ? 1.8 : 1;
+				score *= hasAny(attacker, "fire") ? 0.2 : 1;
+				score *= partyHasAny(attacker, "fire") ? 0.2 : 1;
+				score *= hasAny(opponent, "ice") ? 0.7 : 1;
+				score *= hasAny(attacker, "ice") ? 1.5 : 1;
+				score *= partyHasAny(attacker, "ice") ? 1.5 : 1;
+				score *= hasAny(opponent, "water") ? 0.8 : 1;
+				score *= hasAny(attacker, "water") ? 1.2 : 1;
+				score *= partyHasAny(attacker, "water") ? 1.2 : 1;
+			}
+			case "factory" -> {
+				score *= hasAny(opponent, "electric") ? 1.2 : 1;
+				score *= hasAny(attacker, "electric") ? 0.8 : 1;
+				score *= partyHasAny(attacker, "electric") ? 0.8 : 1;
+			}
+			case "shortcircuit" -> {
+				score *= hasAny(opponent, "electric") ? 1.4 : 1;
+				score *= hasAny(attacker, "electric") ? 0.6 : 1;
+				score *= partyHasAny(attacker, "electric") ? 0.6 : 1;
+				score *= opponent.ability().equals("surgesurfer") ? 1.3 : 1;
+				score *= attacker.ability().equals("surgesurfer") ? 0.7 : 1;
+				score *= hasAny(opponent, "dark", "ghost") ? 1.3 : 1;
+				score *= hasAny(attacker, "dark", "ghost") ? 0.7 : 1;
+				score *= partyHasAny(attacker, "dark", "ghost") ? 0.7 : 1;
+			}
+			case "wasteland" -> {
+				score *= hasAny(opponent, "poison") ? 1.3 : 1;
+				score *= hasAny(attacker, "poison") ? 0.7 : 1;
+				score *= partyHasAny(attacker, "poison") ? 0.7 : 1;
+			}
+			case "ashenbeach" -> {
+				score *= hasAny(opponent, "fighting", "psychic") ? 1.3 : 1;
+				score *= hasAny(attacker, "fighting", "psychic") ? 0.7 : 1;
+				score *= partyHasAny(attacker, "fighting", "psychic") ? 0.7 : 1;
+				score *= opponent.ability().equals("sandrush") && !weather.equals("sandstorm") ? 1.3 : 1;
+				score *= attacker.ability().equals("sandrush") && !weather.equals("sandstorm") ? 0.7 : 1;
+			}
+			case "watersurface" -> {
+				score *= hasAny(opponent, "water") ? 1.6 : 1;
+				if (hasAny(attacker, "water")) {
+					score *= 0.4;
+				} else if (!attacker.airborne()) {
+					score *= 1.3;
+				}
+				score *= partyHasAny(attacker, "water") ? 0.4 : 1;
+				score *= opponent.ability().equals("swiftswim") && !weather.equals("raindance") ? 1.3 : 1;
+				score *= attacker.ability().equals("swiftswim") && !weather.equals("raindance") ? 0.7 : 1;
+				score *= opponent.ability().equals("surgesurfer") ? 1.3 : 1;
+				score *= attacker.ability().equals("surgesurfer") ? 0.7 : 1;
+				// Reborn: x1.3 while the field counter is 1 (not ported: field counters are not tracked).
+			}
+			case "underwater" -> {
+				score *= hasAny(opponent, "water") ? 2.0 : 1;
+				if (hasAny(attacker, "water")) {
+					score *= 0.1;
+				} else {
+					score *= 1.5;
+					score *= hasAny(attacker, "rock", "ground") ? 2 : 1;
+				}
+				score *= attacker.attack() > attacker.spatk() ? 1.2 : 1;
+				score *= opponent.attack() > opponent.spatk() ? 0.8 : 1;
+				score *= partyHasAny(attacker, "water") ? 0.1 : 1;
+				score *= opponent.ability().equals("swiftswim") ? 0.9 : 1;
+				score *= attacker.ability().equals("swiftswim") ? 1.1 : 1;
+				score *= opponent.ability().equals("surgesurfer") ? 1.1 : 1;
+				score *= attacker.ability().equals("surgesurfer") ? 0.9 : 1;
+				// Reborn: x1.3 while the field counter is 1 (not ported: field counters are not tracked).
+			}
+			case "cave" -> {
+				score *= hasAny(opponent, "rock") ? 1.5 : 1;
+				score *= hasAny(attacker, "rock") ? 0.5 : 1;
+				score *= partyHasAny(attacker, "rock") ? 0.5 : 1;
+				score *= hasAny(opponent, "ground") ? 1.2 : 1;
+				score *= hasAny(attacker, "ground") ? 0.8 : 1;
+				score *= partyHasAny(attacker, "ground") ? 0.8 : 1;
+				score *= hasAny(opponent, "flying") ? 0.7 : 1;
+				score *= hasAny(attacker, "flying") ? 1.3 : 1;
+				score *= partyHasAny(attacker, "flying") ? 1.3 : 1;
+			}
+			case "glitch" -> {
+				score *= hasAny(attacker, "dark", "steel", "fairy") ? 1.3 : 1;
+				score *= partyHasAny(attacker, "dark", "steel", "fairy") ? 1.3 : 1;
+				double attackerSpdef = attacker.mon.stat(Stats.SPECIAL_DEFENCE);
+				double opponentSpdef = opponent.mon.stat(Stats.SPECIAL_DEFENCE);
+				double ratio1 = attacker.spatk() / attackerSpdef;
+				double ratio2 = attackerSpdef / attacker.spatk();
+				if (ratio1 < 1) {
+					score *= ratio1;
+				} else if (ratio2 < 1) {
+					score *= ratio2;
+				}
+				double oratio1 = opponent.spatk() / attackerSpdef;
+				double oratio2 = opponentSpdef / attacker.spatk();
+				if (oratio1 > 1) {
+					score *= oratio1;
+				} else if (oratio2 > 1) {
+					score *= oratio2;
+				}
+			}
+			case "crystalcavern" -> {
+				score *= hasAny(opponent, "rock", "dragon") ? 1.5 : 1;
+				score *= hasAny(attacker, "rock", "dragon") ? 0.5 : 1;
+				score *= partyHasAny(attacker, "rock", "dragon") ? 0.5 : 1;
+			}
+			case "murkwatersurface" -> {
+				score *= hasAny(opponent, "water") ? 1.6 : 1;
+				if (hasAny(attacker, "water")) {
+					score *= 0.4;
+				} else if (!attacker.airborne()) {
+					score *= 1.3;
+				}
+				score *= partyHasAny(attacker, "water") ? 0.4 : 1;
+				score *= opponent.ability().equals("swiftswim") && !weather.equals("raindance") ? 1.3 : 1;
+				score *= attacker.ability().equals("swiftswim") && !weather.equals("raindance") ? 0.7 : 1;
+				score *= opponent.ability().equals("surgesurfer") ? 1.3 : 1;
+				score *= attacker.ability().equals("surgesurfer") ? 0.7 : 1;
+				score *= hasAny(opponent, "steel", "poison") ? 1.3 : 1;
+				if (hasAny(attacker, "poison")) {
+					score *= 0.7;
+				} else if (!hasAny(attacker, "steel")) {
+					score *= 1.8;
+				}
+				score *= partyHasAny(attacker, "poison") ? 0.7 : 1;
+			}
+			case "mountain" -> {
+				score *= hasAny(opponent, "rock", "flying") ? 1.5 : 1;
+				score *= hasAny(attacker, "rock", "flying") ? 0.5 : 1;
+				score *= partyHasAny(attacker, "rock", "flying") ? 0.5 : 1;
+			}
+			case "snowymountain" -> {
+				score *= hasAny(opponent, "rock", "flying", "ice") ? 1.5 : 1;
+				score *= hasAny(attacker, "rock", "flying", "ice") ? 0.5 : 1;
+				score *= partyHasAny(attacker, "rock", "flying", "ice") ? 0.5 : 1;
+				score *= hasAny(opponent, "fire") ? 0.5 : 1;
+				score *= hasAny(attacker, "fire") ? 1.5 : 1;
+				score *= partyHasAny(attacker, "fire") ? 1.5 : 1;
+				score *= opponent.ability().equals("slushrush") && !weather.equals("hail") ? 1.3 : 1;
+				score *= attacker.ability().equals("slushrush") && !weather.equals("hail") ? 0.7 : 1;
+			}
+			case "holy" -> {
+				score *= hasAny(opponent, "normal", "fairy") ? 1.4 : 1;
+				score *= hasAny(attacker, "normal", "fairy") ? 0.6 : 1;
+				score *= partyHasAny(attacker, "normal", "fairy") ? 0.6 : 1;
+				score *= hasAny(opponent, "dark", "ghost") ? 0.5 : 1;
+				score *= hasAny(attacker, "dark", "ghost") ? 1.5 : 1;
+				score *= partyHasAny(attacker, "dark", "ghost") ? 1.5 : 1;
+				score *= hasAny(opponent, "dragon", "psychic") ? 1.2 : 1;
+				score *= hasAny(attacker, "dragon", "psychic") ? 0.8 : 1;
+				score *= partyHasAny(attacker, "dragon", "psychic") ? 0.8 : 1;
+			}
+			case "mirror" -> {
+				if (violent) {
+					if (opponent.stages[6] > 0 || itemWorks(opponent) && (opponent.item().equals("brightpowder") || opponent.item().equals("laxincense"))
+							|| accuracyWeatherAbilityActive(opponent)) {
+						score *= 1.3;
+					} else {
+						score *= 0.5;
+					}
+				}
+				score *= 1 + 0.1 * opponent.stages[5];
+				score *= 1 + 0.1 * opponent.stages[6];
+				score *= 1 - 0.1 * attacker.stages[5];
+				score *= 1 - 0.1 * attacker.stages[6];
+			}
+			case "fairytale" -> {
+				score *= hasAny(opponent, "dragon", "steel", "fairy") ? 1.5 : 1;
+				score *= hasAny(attacker, "dragon", "steel", "fairy") ? 0.5 : 1;
+				score *= partyHasAny(attacker, "dragon", "steel", "fairy") ? 0.5 : 1;
+				score *= opponent.ability().equals("stancechange") ? 1.3 : 1;
+				score *= attacker.ability().equals("stancechange") ? 0.7 : 1;
+			}
+			case "dragonsden" -> {
+				score *= hasAny(opponent, "dragon") ? 1.7 : 1;
+				score *= hasAny(attacker, "dragon") ? 0.3 : 1;
+				score *= partyHasAny(attacker, "dragon") ? 0.3 : 1;
+				score *= hasAny(opponent, "fire") ? 1.5 : 1;
+				score *= hasAny(attacker, "fire") ? 0.5 : 1;
+				score *= partyHasAny(attacker, "fire") ? 0.5 : 1;
+				score *= opponent.ability().equals("multiscale") ? 1.3 : 1;
+				score *= attacker.ability().equals("multiscale") ? 0.7 : 1;
+			}
+			case "flowergarden4" -> {
+				score *= hasAny(opponent, "bug", "grass") ? 1.5 : 1;
+				score *= hasAny(attacker, "grass", "bug") ? 0.33 : 1;
+				score *= partyHasAny(attacker, "bug", "grass") ? 0.33 : 1;
+				score *= hasAny(opponent, "fire") ? 1.2 : 1;
+				score *= hasAny(attacker, "fire") ? 0.33 : 1;
+				score *= partyHasAny(attacker, "fire") ? 0.33 : 1;
+			}
+			case "flowergarden5" -> {
+				score *= hasAny(opponent, "bug", "grass") ? 2.0 : 1;
+				score *= hasAny(attacker, "grass", "bug") ? 0.25 : 1;
+				score *= partyHasAny(attacker, "bug", "grass") ? 0.25 : 1;
+				score *= hasAny(opponent, "fire") ? 1.6 : 1;
+				score *= hasAny(attacker, "fire") ? 0.25 : 1;
+				score *= partyHasAny(attacker, "fire") ? 0.25 : 1;
+			}
+			case "starlight" -> {
+				score *= hasAny(opponent, "psychic") ? 1.5 : 1;
+				score *= hasAny(attacker, "psychic") ? 0.5 : 1;
+				score *= partyHasAny(attacker, "psychic") ? 0.5 : 1;
+				score *= hasAny(opponent, "fairy", "dark") ? 1.3 : 1;
+				score *= hasAny(attacker, "fairy", "dark") ? 0.7 : 1;
+				score *= partyHasAny(attacker, "fairy", "dark") ? 0.7 : 1;
+			}
+			case "inverse" -> {
+				score *= hasAny(opponent, "normal") ? 1.7 : 1;
+				score *= hasAny(attacker, "normal") ? 0.3 : 1;
+				score *= partyHasAny(attacker, "normal") ? 0.3 : 1;
+				score *= hasAny(opponent, "ice") ? 1.5 : 1;
+				score *= hasAny(attacker, "ice") ? 0.5 : 1;
+				score *= partyHasAny(attacker, "ice") ? 0.5 : 1;
+			}
+			case "psyterrain" -> {
+				score *= hasAny(opponent, "psychic") ? 1.7 : 1;
+				score *= hasAny(attacker, "psychic") ? 0.3 : 1;
+				score *= partyHasAny(attacker, "psychic") ? 0.3 : 1;
+				score *= opponent.ability().equals("telepathy") ? 1.3 : 1;
+				score *= attacker.ability().equals("telepathy") ? 0.7 : 1;
+			}
+			default -> {
+				// No field, New World and Flower Garden 1-3 keep the neutral 100.
+			}
+		}
+		return score * 0.01;
+	}
+
 	/** Reborn's {@code getSwitchInScoresParty}: how good each Pokémon of the party would be coming in. */
 	private int[] switchInScores(List<BattlePokemon> party, B attacker, B opponent, boolean hard) {
 		int[] scores = new int[party.size()];
@@ -6953,6 +9868,8 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 				continue;
 			}
 			B i = battler(pokemon, true, index, false);
+			// Reborn: pbFormChangeUponSwitchIn (not ported: forms are not modelled), then the stages it comes in with.
+			statChangingSwitch(i);
 			candidates.add(i);
 			Set<String> roles = i.roles;
 			double monScore = 0;
@@ -7106,7 +10023,19 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 						: ability.equals("grassysurge") || i.hasMove("grassyterrain") ? "grassyterrain"
 						: ability.equals("mistysurge") || i.hasMove("mistyterrain") ? "mistyterrain"
 						: ability.equals("psychicsurge") || i.hasMove("psychicterrain") ? "psychicterrain" : "";
-				role += !sets.isEmpty() && !terrain.equals(sets) ? 60 : 0;
+				if (options.terrain()) {
+					// Reborn: canChangeFE? (not Underwater / New World / the same field), plus Conversion+Conversion 2 and Topsy-Turvy.
+					String field = ability.equals("electricsurge") || i.hasMove("iondeluge") || i.hasMove("electricterrain")
+							|| i.hasMove("plasmafists") ? "electerrain"
+							: ability.equals("grassysurge") || i.hasMove("grassyterrain") ? "grassy"
+							: ability.equals("mistysurge") || i.hasMove("mistyterrain") || i.hasMove("mist") ? "misty"
+							: ability.equals("psychicsurge") || i.hasMove("psychicterrain") ? "psyterrain"
+							: i.hasMove("conversion") && i.hasMove("conversion2") ? "glitch"
+							: i.hasMove("topsyturvy") ? "inverse" : "";
+					role += !field.isEmpty() && !fe("underwater", "newworld", field) ? 60 : 0;
+				} else {
+					role += !sets.isEmpty() && !terrain.equals(sets) ? 60 : 0;
+				}
 			}
 			monScore += role;
 			// Weather.
@@ -7203,7 +10132,8 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 					abilityScore += (!dies ? 90 : 0) - (instant ? 90 : 0);
 				}
 				case "effectspore", "static", "poisonpoint", "flamebody", "cutecharm", "mummy", "aftermath", "gooey", "fluffy", "perishbody",
-						"wanderingspirit" -> abilityScore += contactExpected && !(ability.equals("fluffy") && opponent.hasType("fire")) ? 30 : 0;
+						"wanderingspirit" -> abilityScore += contactExpected && !(ability.equals("fluffy") && opponent.hasType("fire"))
+						&& !(ability.equals("perishbody") && fe("holy")) ? 30 : 0;
 				case "ironbarbs", "roughskin" -> abilityScore += (contactExpected ? 30 : 0) + (opponent.ability().equals("skilllink") ? 30 : 0);
 				case "cottondown" -> abilityScore += incomingPercent < 0.5 ? (best >= 60 ? 50 : 30) : 0;
 				case "trace" -> abilityScore += Set.of("waterabsorb", "voltabsorb", "stormdrain", "motordrive", "flashfire", "levitate",

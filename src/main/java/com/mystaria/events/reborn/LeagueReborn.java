@@ -93,6 +93,21 @@ public final class LeagueReborn {
 		return fieldIds;
 	}
 
+	private static JsonObject fieldsJson;
+
+	/** One field's data as fields.json holds it (moves, types, naturePower, mimicry...), or null; read once. */
+	public static synchronized JsonObject fieldData(String id) {
+		if (fieldsJson == null) {
+			try {
+				fieldsJson = JsonParser.parseString(read("fields.json")).getAsJsonObject();
+			} catch (RuntimeException ex) {
+				LOG.error("League Reborn: fields.json unreadable", ex);
+				fieldsJson = new JsonObject();
+			}
+		}
+		return fieldsJson.has(id) && fieldsJson.get(id).isJsonObject() ? fieldsJson.getAsJsonObject(id) : null;
+	}
+
 	public static Component fieldName(String id) {
 		return Component.translatableWithFallback("league_reborn.field." + id, id);
 	}

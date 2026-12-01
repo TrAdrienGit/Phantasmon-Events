@@ -35,7 +35,18 @@ import lombok.extern.slf4j.Slf4j;
 public class EventNpcService implements NpcOpponentProvider {
 
 	/** AI levels: Cobblemon's random AI, its "strong" AI at rising skill, then Phantasmon's own {@code expert}. */
-	public static final Set<String> AIS = Set.of("random", "easy", "normal", "hard", "veryhard", "expert", "reborn", "reborn_tweak");
+	public static final Set<String> AIS = Set.of("random", "easy", "normal", "hard", "veryhard", "expert");
+
+	/**
+	 * The Reborn AI and its settings (2026-11-20, V15): reborn-&lt;skill&gt;-&lt;hidden|open&gt;-&lt;first|auto&gt;-&lt;noterrain|terrain&gt;,
+	 * only the "best" skill so far. It replaces the old "reborn" and "reborn_tweak".
+	 */
+	public static final java.util.regex.Pattern REBORN_AI = java.util.regex.Pattern.compile("reborn-best-(hidden|open)-(first|auto)-(noterrain|terrain)");
+
+	/** One of {@link #AIS}, or a {@link #REBORN_AI} level. */
+	public static boolean validAi(String ai) {
+		return ai != null && (AIS.contains(ai) || REBORN_AI.matcher(ai).matches());
+	}
 	static final Pattern NAME = Pattern.compile("[A-Za-z0-9_ éèêàçÉÈ'-]{1,32}");
 	static final Pattern EVENT = Pattern.compile("[a-z0-9_]{1,32}");
 	static final Pattern SKIN = Pattern.compile("[A-Za-z0-9_]{1,16}");
@@ -133,7 +144,7 @@ public class EventNpcService implements NpcOpponentProvider {
 		}
 		if (body.containsKey("ai")) {
 			String ai = String.valueOf(body.get("ai"));
-			if (!AIS.contains(ai)) {
+			if (!validAi(ai)) {
 				throw new ApiException(HttpStatus.BAD_REQUEST, "ERROR_NPC_AI", Map.of("ais", AIS));
 			}
 			npc.setAi(ai);

@@ -169,6 +169,13 @@ Sur le modèle validé de « Champion d'arène » (`intro/LeagueIntro`, une mise
     victoire adverse à arrêter) et pèsent plus ; une attaque prioritaire qui achève gagne le duel quelle que soit la
     Vitesse ; Buée Noire, Hurlement, Draco-Queue… effacent les boosts ;
   - à venir : régler les poids d'après les parties.
+- IA **Reborn** (`ai/RebornBattleAI`) : traduction de `Battle_AI.rb` de Pokémon Reborn au niveau `BESTSKILL`, combats
+  simples. Depuis le 2026-11-20, une seule IA à réglages, identifiant
+  `reborn-best-<hidden|open>-<first|auto>-<noterrain|terrain>` : équipe adverse cachée (ce qui a été vu) ou ouverte
+  (la vraie équipe), premier Pokémon de l'équipe ou meneur choisi, terrains de League Reborn ignorés ou pris en compte
+  comme dans Reborn. L'éditeur du PNJ montre quatre listes quand « Reborn » est choisi. Les anciens `reborn` et
+  `reborn_tweak` sont convertis par V15. Portage des terrains : [`terrains/ia-reborn-terrains.md`](terrains/ia-reborn-terrains.md).
+  Validée en jeu, commitée le 2026-12-01.
 - Côté client : entité joueur locale (`npc/EventNpcEntity`) ; liste relue à l'arrivée, au changement de dimension, toutes les 30 s et sur `EventsNpcsChanged`.
 
 ## La copie sur notre serveur dédié (2026-11-02, voie 3 choisie)
