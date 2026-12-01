@@ -62,3 +62,15 @@ Les jeux regorgent de modes et d'activités qui peuvent devenir des événements
 leurs assets) :
 
 - Pistes à explorer plus tard, une par une, en notant ici celles qu'on retient.
+
+## 6. Une semaine de PvP avec des bases (idée du 2026-12-01)
+
+Un événement qui dure une semaine, orienté PvP, qui reprend une mécanique de « Hello World » à la sauce Cobblemon,
+avec un système de bases à construire qui fonctionne comme dans Rust : chacun (ou chaque équipe) bâtit et défend sa
+base, les autres peuvent l'attaquer.
+
+- Tout doit tenir sans mod serveur : les bases vivraient dans un hub d'événement, leur état et les règles (qui peut
+  construire où, ce qui se gagne ou se perd en attaquant) dans le backend, comme le reste d'Events.
+- **À trancher :** quelle mécanique de « Hello World » on reprend ; ce qui fait tomber une base (combats Ghost,
+  objets, temps) ; ce qu'on garde d'une base entre deux connexions ; protection hors ligne ; ce qui se gagne à la fin
+  de la semaine.
