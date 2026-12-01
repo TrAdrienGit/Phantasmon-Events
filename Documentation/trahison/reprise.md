@@ -7,7 +7,7 @@
 > - **Construire :** le complexe fixe avec [`guide-editeur-plan.md`](guide-editeur-plan.md) ; les 9 salles avec le
 >   pas à pas en tête de [`guide-editeur-salle.md`](guide-editeur-salle.md) (`room new <id> <fiche>`, 9 gabarits).
 > - **Premier essai en jeu :** [`premier-essai.md`](premier-essai.md), vocal : [`vocal-essai.md`](vocal-essai.md).
->   Le déploiement du module backend attend l'accord de la propriétaire.
+>   Le module backend est déployé avec Events (révision du 2026-12-01).
 > - **Questions ouvertes** dans [`decisions.md`](decisions.md) : D250 à D259 (création guidée), D260 (cachettes des
 >   salles), D270 à D274 (contrôles du plan).
 >

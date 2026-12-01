@@ -88,7 +88,7 @@ Phantasmon-Events/
 2. **Adversaire PNJ** : interface `NpcOpponentProvider` (équipe, niveau d'IA, verrou de combat) utilisée par
    `LiveBattleService` à la place de `EventNpcService`. Absent = pas de combat PNJ.
 3. **Tournois** : `TournamentHook` existe déjà ; il devient une interface publique du paquet d'extension.
-4. **Hubs** : interface `HubKindExtension` (création d'un type de hub, règles des Anchors, champs en plus dans les
+4. **Hubs** : interface `HubKindExtension`, livrée sous le nom `addon/HubKind` (création d'un type de hub, règles des Anchors, champs en plus dans les
    réponses). Le cœur ne connaît plus `MirrorService`.
 5. **Sécurité** : le module déclare ses propres routes publiques (sa propre chaîne de filtres, ordonnée avant celle
    du cœur).

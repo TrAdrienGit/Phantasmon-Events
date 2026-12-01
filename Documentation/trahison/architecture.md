@@ -285,7 +285,8 @@ Deux moitiés, une par côté, reliées par un identifiant (`ring_dial`, `keypad
 - **Backend** (`Mechanism`) : `generate(seed, params)` tire la solution et fabrique les indices ;
   `onInput(state, player, input)` applique un geste et dit si c'est résolu ; `view(state, viewer)` donne ce
   qu'un client a le droit de voir (jamais la solution). Tout est déterministe pour une graine donnée, et testé seul.
-- **Client** (`MechanismView`) : ce qui s'affiche à l'emplacement, et l'écran de mini-jeu s'il y en a un.
+- **Client** (`minigame/MiniGameScreen`, une sous-classe par mécanisme, ouverte par `PuzzleScreens` d'après
+  l'identifiant) : l'écran de mini-jeu.
 
 Un **indice** produit par un mécanisme est posé dans un emplacement d'un autre genre (mur, document, objet), choisi
 dans la définition de la salle. C'est ce lien qui fait une chaîne.
