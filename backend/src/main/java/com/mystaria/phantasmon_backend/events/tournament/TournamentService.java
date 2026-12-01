@@ -135,7 +135,7 @@ public class TournamentService {
 
 	/**
 	 * Check-in; {@code party}: the player's Cobblemon party as their client sent it (optional). One of the two teams,
-	 * the active Ghost one or the Cobblemon party, must fit the tournament's format (Adrien 2026-10-30).
+	 * the active Ghost one or the Cobblemon party, must fit the tournament's format (2026-10-30).
 	 */
 	@Transactional
 	public View checkIn(UUID playerUuid, String name, Map<String, Object> party) {
@@ -145,7 +145,7 @@ public class TournamentService {
 		}
 		TournamentPlayer entry = players.findById(new TournamentPlayer.Key(tournament.getUuid(), playerUuid)).orElseThrow(() ->
 				new ApiException(HttpStatus.NOT_FOUND, "ERROR_TOURNAMENT_NOT_REGISTERED", Map.of("tournament", tournament.getName())));
-		// The teams checked against the tournament's format now, not at the first battle (Adrien 2026-10-30).
+		// The teams checked against the tournament's format now, not at the first battle (2026-10-30).
 		List<String> issues = liveBattleService.ghostTeamIssues(playerUuid, tournament.getFormatId());
 		List<String> partyIssues = liveBattleService.cobblemonPartyIssues(playerUuid, party, tournament.getFormatId());
 		if (!issues.isEmpty() && (partyIssues == null || !partyIssues.isEmpty())) {
@@ -315,7 +315,7 @@ public class TournamentService {
 
 	/**
 	 * A cancelled or finished tournament erased with everything tied to it (players, rounds, matches), gone from the
-	 * list (Adrien 2026-10-30): the most recent such tournament of that name.
+	 * list (2026-10-30): the most recent such tournament of that name.
 	 */
 	@Transactional
 	public void purge(UUID adminUuid, String name) {

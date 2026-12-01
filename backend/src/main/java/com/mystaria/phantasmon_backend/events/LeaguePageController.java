@@ -25,7 +25,8 @@ import tools.jackson.databind.json.JsonMapper;
  * The league's page ({@code /league}) of the public site. Its content (how the league works, gyms, Elite Four,
  * members, notes on the fields) comes from {@code site/ligue.json} in the public cloud share, so it can be edited in
  * Nextcloud without a deploy; the copy in the jar ({@code public/league.json}) is used when the cloud has none or an
- * invalid one. The field wiki ({@code /league/fields}) is built from the mod's data (tools/league_fields_site.py).
+ * invalid one, or when no share is set ({@code PHANTASMON_DOWNLOADS_SHARE_BASE}). The
+ * field wiki ({@code /league/fields}) is built from the mod's data (tools/league_fields_site.py).
  */
 @RestController
 public class LeaguePageController {
@@ -42,16 +43,17 @@ public class LeaguePageController {
 	private volatile Instant until = Instant.EPOCH;
 
 	public LeaguePageController(
-			@Value("${phantasmon.downloads.share-base:https://server-linux.tail192969.ts.net:10000}") String shareBase,
+			@Value("${phantasmon.downloads.share-base:${PHANTASMON_DOWNLOADS_SHARE_BASE:}}") String shareBase,
 			@Value("${phantasmon.downloads.share-hash:GZ8ZJDgR}") String shareHash) {
-		this.cloudUrl = shareBase + "/api/public/dl/" + shareHash + "/site/ligue.json";
-		this.iconUrl = shareBase + "/api/public/dl/" + shareHash + "/site/ligue.png";
+		String site = shareBase.isBlank() ? null : shareBase + "/api/public/dl/" + shareHash + "/site/";
+		this.cloudUrl = site == null ? null : site + "ligue.json";
+		this.iconUrl = site == null ? null : site + "ligue.png";
 	}
 
 	/** The league's icon, {@code site/ligue.png} in the cloud; 404 while there is none (the page keeps a place for it). */
 	@GetMapping("/league/icon")
 	public ResponseEntity<byte[]> icon() {
-		if (Instant.now().isAfter(iconUntil)) {
+		if (iconUrl != null && Instant.now().isAfter(iconUntil)) {
 			byte[] png = null;
 			try {
 				HttpResponse<byte[]> res = http.send(HttpRequest.newBuilder(URI.create(iconUrl)).timeout(Duration.ofSeconds(8)).GET().build(),
@@ -103,6 +105,9 @@ public class LeaguePageController {
 
 	/** The cloud's league file if it is there and valid JSON; null otherwise (a typo must not break the page). */
 	private String fetch() {
+		if (cloudUrl == null) {
+			return null;
+		}
 		try {
 			HttpResponse<String> res = http.send(HttpRequest.newBuilder(URI.create(cloudUrl)).timeout(Duration.ofSeconds(8)).GET().build(),
 					HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));

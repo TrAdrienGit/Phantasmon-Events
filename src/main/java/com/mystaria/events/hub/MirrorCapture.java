@@ -21,7 +21,7 @@ import com.mystaria.phantasmon.client.api.PhantasmonApi;
 import com.mystaria.phantasmon.client.hub.HubAnchorDto;
 
 /**
- * Feeds the mirror hubs (D-38, choice of Adrien: any Phantasmon player): on a multiplayer server, the source zone of a
+ * Feeds the mirror hubs (D-38, chosen: any Phantasmon player): on a multiplayer server, the source zone of a
  * mirror hub is read tile by tile (16 × 16, the whole height) as its chunks arrive; a tile whose hash differs from the
  * backend's is sent whole ({@code EventsMirrorTile}), then only the blocks the server changes
  * ({@code EventsMirrorBlocks}, from {@code ClientLevelMirrorMixin}). Nothing is ever sent to the Minecraft server.

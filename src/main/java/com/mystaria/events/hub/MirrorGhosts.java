@@ -22,7 +22,7 @@ import com.mystaria.phantasmon.client.api.PhantasmonApi;
 import com.mystaria.phantasmon.client.hub.HubAnchorDto;
 
 /**
- * The ghost blocks of the mirror hubs (Adrien 2026-10-30), on a multiplayer server: blocks an admin placed in a copy,
+ * The ghost blocks of the mirror hubs (2026-10-30), on a multiplayer server: blocks an admin placed in a copy,
  * shown in the source zone as <b>client-only</b> blocks — real blocks of this client's world (same rendering, light,
  * shaders, collisions), unknown to the Minecraft server, like the hubs' builds (D-34).
  *

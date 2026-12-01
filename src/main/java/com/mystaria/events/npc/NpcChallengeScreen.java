@@ -10,8 +10,8 @@ import net.minecraft.network.chat.Component;
 import com.mystaria.phantasmon.client.api.PhantasmonApi;
 
 /**
- * A player clicked an event's trainer NPC: the challenge, with the Ghost team or the Cobblemon party (Adrien
- * 2026-11-02), then a Ghost battle against the NPC's team, played by its AI.
+ * A player clicked an event's trainer NPC: the challenge, with the Ghost team or the Cobblemon party
+ * (2026-11-02), then a Ghost battle against the NPC's team, played by its AI.
  */
 public final class NpcChallengeScreen extends Screen {
 

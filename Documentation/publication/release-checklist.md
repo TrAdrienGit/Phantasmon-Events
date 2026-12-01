@@ -12,9 +12,9 @@ images. **Publish Phantasmon first**: this mod requires it, and its page links t
 
 | Point | Decision |
 |---|---|
-| League logo, Unown glyphs, type symbols | Checked by Adrien: fine to publish. |
-| `ai/smogon_sets.json`, `ai/reborn_moves.json` | Checked by Adrien: fine to publish. |
-| Icon | Made by hand by Adrien. |
+| League logo, Unown glyphs, type symbols | Checked by the author: fine to publish. |
+| `ai/smogon_sets.json`, `ai/reborn_moves.json` | Checked by the author: fine to publish. |
+| Icon | Made by hand by MystAria. |
 | The betrayal game | Shipped, presented as "in development" in the description. |
 | Version | The current `version` of `gradle.properties`, **Beta**; requires `phantasmon >=0.1.66 <0.2.0` and `cobblemon_battle_showtime >=1.7.30 <2.0.0` (`fabric.mod.json`, 2026-11-25: Events calls Phantasmon's and Showtime's latest API). |
 | Pokémon Reborn | Credited in the description ("Credits"), `NOTICE` and `fabric.mod.json`, as Reborn's FAQ requires; its Readme asks no particular form. Its texts and graphics stay out of the jar. |

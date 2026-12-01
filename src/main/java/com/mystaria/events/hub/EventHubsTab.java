@@ -13,7 +13,7 @@ import com.mystaria.phantasmon.client.api.PhantasmonApi;
 import com.mystaria.phantasmon.client.hub.HubAdminDto;
 
 /**
- * The "Hubs Event" tab of Phantasmon's hub manager (admins, Adrien 2026-11-10): Phantasmon Events' mirror hubs (D-38),
+ * The "Hubs Event" tab of Phantasmon's hub manager (admins, 2026-11-10): Phantasmon Events' mirror hubs (D-38),
  * with what {@code /phantasmon event hub} does — create one (name, radius), grow or shrink its radius, pose its source
  * or a copy where the admin stands, show its limits, clean its ghost blocks. Rename, delete and the anchors are the
  * manager's own.

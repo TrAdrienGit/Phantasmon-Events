@@ -42,7 +42,7 @@ import com.mystaria.phantasmon_backend.websocket.WsMessage;
  * The terrain of the mirror hubs (D-38, Phantasmon Events): the reference copy of each source zone, fed by any
  * Phantasmon player on that server, and sent to the admins building it in their single-player worlds.
  *
- * <p>No size limit (Adrien 2026-10-29), so the terrain is kept by <b>tiles</b> of 16 × 16 blocks, the whole height
+ * <p>No size limit (2026-10-29), so the terrain is kept by <b>tiles</b> of 16 × 16 blocks, the whole height
  * (384), relative to the zone's north-west bottom corner ({@code x} east, {@code y} up from y -64, {@code z} south), each
  * in 24 sections of 16³ that are either unknown, one block (air, stone…) or an array of ids into the hub's palette of
  * block state strings ({@code minecraft:oak_stairs[facing=north,...]}). Mirror anchors are never turned.
@@ -55,7 +55,7 @@ import com.mystaria.phantasmon_backend.websocket.WsMessage;
  * </ul>
  * Saved in the hub's folder ({@code mirror.bin}) every 10 s when changed.
  *
- * <p><b>Ghost blocks</b> (Adrien 2026-10-30): an admin building a copy may place blocks in it; they are sent here
+ * <p><b>Ghost blocks</b> (2026-10-30): an admin building a copy may place blocks in it; they are sent here
  * ({@code EventsMirrorGhosts}, {@code ""} removes one) and shown, client-only, to the players in the source zone
  * (watchers, {@code EventsMirrorWatch}) and in the other copies. The Minecraft server never knows them, so they are
  * kept in memory only and meant to be cleared ({@link #clearGhosts}); a real block changed where a ghost stands

@@ -175,7 +175,7 @@ assets and no music.
 
 - Source (mod and backend module) and issues: https://github.com/TrAdrienGit/Phantasmon-Events
 - License: Apache 2.0
-- Author: Mystaria. Contact: the issue tracker, https://github.com/TrAdrienGit/Phantasmon-Events/issues
+- Author: MystAria. Contact: the issue tracker, https://github.com/TrAdrienGit/Phantasmon-Events/issues
 
 **NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.**
 

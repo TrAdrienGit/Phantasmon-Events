@@ -25,7 +25,7 @@ import com.mystaria.phantasmon_backend.websocket.WsMessage;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * Events and their trainer NPCs (Phantasmon Events, Adrien 2026-11-02). An admin poses an NPC where they stand, in an
+ * Events and their trainer NPCs (Phantasmon Events, 2026-11-02). An admin poses an NPC where they stand, in an
  * event (created on first use, closed); edits its name, skin, team (a copy of their Ghost team or Cobblemon party), AI
  * and format; opens and closes the event. Players see and challenge an event's NPCs only while it is open — admins
  * always, to set them up. Every change is broadcast ({@code EventsNpcsChanged}): clients list them again.
@@ -65,7 +65,7 @@ public class EventNpcService implements NpcOpponentProvider {
 
 	/**
 	 * The NPCs the caller may see here (those of open events, or all for an admin): posed in this server and
-	 * dimension outside any hub, and those of every hub with an anchor here (Adrien 2026-11-03: a hub's NPC is shared by
+	 * dimension outside any hub, and those of every hub with an anchor here (2026-11-03: a hub's NPC is shared by
 	 * all its zones; the client places it in each).
 	 */
 	@Transactional(readOnly = true)

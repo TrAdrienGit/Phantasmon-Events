@@ -22,7 +22,7 @@ import net.minecraft.world.level.block.entity.SkullBlockEntity;
 import com.mystaria.phantasmon.client.api.PhantasmonApi;
 
 /**
- * The events' trainer NPCs of the current server and dimension (Adrien 2026-11-02), kept as client-only entities:
+ * The events' trainer NPCs of the current server and dimension (2026-11-02), kept as client-only entities:
  * listed again on joining, on changing dimension, every 30 s and whenever the backend says they changed
  * ({@code EventsNpcsChanged}). Players see those of open events; admins all of them (closed ones greyed). A click
  * (use) on one opens the editor for an admin, the challenge for a player. Client thread.
@@ -51,7 +51,7 @@ public final class EventNpcs {
 				refresh();
 			}
 		});
-		// Cobblemon's wheel (hold R), as on a player (Adrien 2026-11-02): battle it with the Ghost team or the
+		// Cobblemon's wheel (hold R), as on a player (2026-11-02): battle it with the Ghost team or the
 		// Cobblemon party; admins also edit it.
 		PhantasmonApi.registerWheelTarget(entity -> entity instanceof EventNpcEntity, entity -> {
 			EventNpcDto dto = ((EventNpcEntity) entity).npc();
@@ -122,7 +122,7 @@ public final class EventNpcs {
 	}
 
 	/**
-	 * Each NPC's places here: a world NPC where it was posed; a hub's NPC (Adrien 2026-11-03) in each of that hub's
+	 * Each NPC's places here: a world NPC where it was posed; a hub's NPC (2026-11-03) in each of that hub's
 	 * zones in this world — source, copy or ordinary anchor — from its hub coordinates.
 	 */
 	private static List<Place> places(EventNpcDto[] npcs) {

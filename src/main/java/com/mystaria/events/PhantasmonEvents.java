@@ -13,7 +13,7 @@ import com.mystaria.events.hub.MirrorCapture;
 import com.mystaria.events.hub.MirrorCopy;
 import com.mystaria.events.hub.MirrorGhosts;
 
-/** Phantasmon Events: add-on of Phantasmon for Adrien's community events (mirror hubs first). Client only. */
+/** Phantasmon Events: add-on of Phantasmon for community events (mirror hubs first). Client only. */
 public final class PhantasmonEvents implements ClientModInitializer {
 
 	public static final String MOD_ID = "phantasmon_events";

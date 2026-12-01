@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.mystaria.phantasmon_backend.common.ApiException;
 
 /**
- * The mirror copies built by <b>our own</b> dedicated Minecraft server (Adrien 2026-11-02: the copy is no longer a
+ * The mirror copies built by <b>our own</b> dedicated Minecraft server (2026-11-02: the copy is no longer a
  * single-player world but that server's map, its small server mod writing the blocks). Not a player: it proves itself
  * with a shared token ({@code X-Phantasmon-Server-Token}, {@code phantasmon.mirror.server-token}); with no token
  * configured, every route answers 404.

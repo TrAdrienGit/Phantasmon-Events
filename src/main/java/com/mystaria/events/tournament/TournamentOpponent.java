@@ -13,7 +13,7 @@ import net.minecraft.world.entity.player.Player;
 import com.mystaria.phantasmon.client.api.PhantasmonApi;
 
 /**
- * The opponent of this player's current tournament match (Adrien 2026-10-30): the round pairs players, they launch
+ * The opponent of this player's current tournament match (2026-10-30): the round pairs players, they launch
  * the battle themselves, where and when they want. The opponent glows ({@code EntityGlowOpponentMixin}) — the real
  * player or their hub avatar — and an arrow at the top of the screen points to them, with the distance. Read from the
  * tournaments on every change and every 30 s.

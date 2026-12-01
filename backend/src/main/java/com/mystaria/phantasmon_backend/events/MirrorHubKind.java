@@ -111,7 +111,7 @@ public class MirrorHubKind implements HubKind {
 	}
 
 	private static void requireRadius(Integer radius) {
-		// No upper limit (Adrien 2026-10-29): admins only, their responsibility; the side fits a SMALLINT.
+		// No upper limit (2026-10-29): admins only, their responsibility; the side fits a SMALLINT.
 		if (radius == null || radius < 1 || radius > Short.MAX_VALUE / 2 - 1) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "ERROR_HUB_INVALID_RADIUS", Map.of("min", 1));
 		}

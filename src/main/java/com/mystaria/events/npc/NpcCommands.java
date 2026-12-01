@@ -17,7 +17,7 @@ import net.minecraft.network.chat.Component;
 import com.mystaria.phantasmon.client.api.PhantasmonApi;
 
 /**
- * Admins' event commands (Adrien 2026-11-02), the rest is in the NPC's editor (a click on it):
+ * Admins' event commands (2026-11-02), the rest is in the NPC's editor (a click on it):
  * <ul>
  * <li>{@code npc create <event> <name>}: poses a trainer NPC where the admin stands, in that event (created closed if
  * new), then opens its editor;</li>

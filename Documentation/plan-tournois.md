@@ -1,6 +1,6 @@
 # Plan : les tournois (Phantasmon Events)
 
-> Rédigé le 2026-10-29 à la demande d'Adrien. Première brique du moteur d'événements, après les hubs miroirs (D-38).
+> Rédigé le 2026-10-29 sur demande. Première brique du moteur d'événements, après les hubs miroirs (D-38).
 
 ## 1. Deux types de tournois
 
@@ -12,7 +12,7 @@
 | Durée | ~3 h de jeu (4 h avec présentation et check-in) | Selon le nombre d'inscrits |
 | Affichage | Rondes et classement par points | Arbre |
 
-## 2. Choix d'Adrien (2026-10-29)
+## 2. Choix retenus (2026-10-29)
 
 | Sujet | Choix |
 |---|---|
@@ -27,7 +27,7 @@
 | Forfaits | Déclarés **par un admin** seulement |
 | Annonces | Dans le chat des inscrits **et au milieu de l'écran** (titre et sous-titre façon `/title`) |
 | Classement de saison | Non |
-| Admins | Ceux de Phantasmon (`admins.txt` : MystAria_, TheMashen) |
+| Admins | Ceux de Phantasmon (`admins.txt` : MystAria_, TestPlayer2) |
 
 ## 3. Règles
 
@@ -103,12 +103,12 @@ l'écran pour ce qui concerne le joueur (« Ronde 3 » / « contre MystAria_ »)
 | T4 | Tournoi à arbre : double élimination, écran de l'arbre |
 | T5 | Page web publique (classement, rondes, arbre, en direct) |
 
-Chaque phase se termine par une validation en jeu par Adrien.
+Chaque phase se termine par une validation en jeu.
 
 ## 7. État (2026-10-30)
 
 - T1 (création, inscriptions, check-in) et T3 partiel (menu des tournois, formulaire de création) : **validés**.
-- T2 (weekly jouables) : **validé à deux comptes**. Ajustements d'Adrien : équipe vérifiée au check-in ; une ronde
+- T2 (weekly jouables) : **validé à deux comptes**. Ajustements demandés : équipe vérifiée au check-in ; une ronde
   **appaire** les joueurs sans ouvrir de lobby, ils lancent leur combat eux-mêmes (seulement entre eux) ; adversaire en
   surbrillance et flèche à l'écran ; dates JJ-MM-AAAA ; effacement d'un tournoi annulé ou terminé.
 - Reste : test grandeur nature (plus de joueurs : exemptions, appariements par points), T4 (double élimination),
@@ -121,7 +121,7 @@ Chaque phase se termine par une validation en jeu par Adrien.
 
 - **Dates explicites** : ouverture et fermeture des inscriptions, **ouverture du check-in** et **fermeture du
   check-in** (le « début »). Toutes facultatives et contrôlées dans l'ordre (`ERROR_TOURNAMENT_INVALID_DATES`).
-- **Étapes déclenchées par les dates** (choix d'Adrien) : à l'ouverture du check-in, il s'ouvre tout seul ; à sa
+- **Étapes déclenchées par les dates** (choix retenu) : à l'ouverture du check-in, il s'ouvre tout seul ; à sa
   fermeture, le tournoi démarre avec les présents et sa première ronde (ou vague) s'ouvre. Un démarrage impossible
   (moins de deux présents) laisse le tournoi en check-in pour un admin. Chaque étape reste déclenchable à la main.
 - **Saisie guidée** : l'admin tape seulement les chiffres ; `10112026` s'affiche `10-11-2026`, `1910` s'affiche
@@ -156,7 +156,7 @@ Joueurs, Matchs, Classement (vainqueur mis en avant), Arbre (traits SVG, glissab
 téléphone ; mise à jour en direct sans clignoter. Les têtes passent par le backend (`/public/heads/<pseudo>`) : les
 visiteurs n'appellent aucun service tiers et aucun UUID ne sort.
 
-## 10. Retours sur la page web (Adrien, 2026-11-11 ; corrigés le 2026-11-12, validés et commités le 2026-11-13)
+## 10. Retours sur la page web (2026-11-11 ; corrigés le 2026-11-12, validés et commités le 2026-11-13)
 
 - **Un vrai nom de tournoi** : l'admin tape un nom lisible (majuscules, espaces, accents : « Weekly OU #1 ») ; le
   slug minuscule qui sert d'identifiant (URL, commandes) en est tiré tout seul (accents ôtés, `_`, 32 caractères,
