@@ -7,7 +7,7 @@
 
 ## Dépôt et commandes
 
-- Dépôt `W:\GitHub\Phantasmon-Events`, branche `main`. **Ne commite pas** : l'orchestrateur contrôle, puis commite.
+- Dépôt `W:\GitHub\Phantasmon\Phantasmon-Events`, branche `main`. **Ne commite pas** : l'orchestrateur contrôle, puis commite.
 - Client : mod Fabric 1.21.1 `phantasmon_events`, paquet `com.mystaria.events.trahison`, sous `src/`. Gradle tourne
   sous JDK 25 (Loom), le code vise Java 21. Build : `./gradlew build -x test -q` à la racine du dépôt.
 - Backend : module `backend/`, paquet `com.mystaria.phantasmon_backend.events.trahison`. Il utilise Spring Boot 4,

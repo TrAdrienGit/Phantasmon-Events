@@ -38,3 +38,8 @@ replay_pid*
 *.class
 *.jar
 !gradle/wrapper/gradle-wrapper.jar
+
+# Secrets: never committed (only the empty .env.template is).
+.env
+.env.*
+!.env.template

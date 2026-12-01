@@ -4,7 +4,7 @@ From Cobblemon's species data (dex number, types, weight, height, evolutions) an
 Only generations 1 to 3 (dex numbers up to 386) are kept: enough variety, and species most players know. Weight is in
 hectograms and height in decimetres, as Cobblemon stores them. The "famous" list is written by hand below.
 
-Run: python tools/pokemon_data.py [cobblemon repo] [pokemon-showdown repo]   (defaults: W:/GitHub/cobblemon, W:/GitHub/pokemon-showdown)
+Run: python tools/pokemon_data.py [cobblemon repo] [pokemon-showdown repo]   (defaults: W:/GitHub/References/cobblemon, W:/GitHub/References/pokemon-showdown)
 """
 import glob
 import json
@@ -22,8 +22,8 @@ FAMOUS = [1, 4, 7, 12, 25, 39, 52, 54, 63, 66, 74, 92, 94, 95, 129, 130, 131, 13
 
 
 def main():
-    cobble = sys.argv[1] if len(sys.argv) > 1 else "W:/GitHub/cobblemon"
-    showdown = sys.argv[2] if len(sys.argv) > 2 else "W:/GitHub/pokemon-showdown"
+    cobble = sys.argv[1] if len(sys.argv) > 1 else "W:/GitHub/References/cobblemon"
+    showdown = sys.argv[2] if len(sys.argv) > 2 else "W:/GitHub/References/pokemon-showdown"
     species = {}
     for path in glob.glob(os.path.join(cobble, "common/src/main/resources/data/cobblemon/species/generation[123]/*.json")):
         d = json.load(open(path, encoding="utf-8"))
