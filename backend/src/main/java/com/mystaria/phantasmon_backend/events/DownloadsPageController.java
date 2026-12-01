@@ -30,7 +30,8 @@ import tools.jackson.databind.json.JsonMapper;
  * The public site's downloads tab ({@code /download}), next to the tournaments' tab ({@code /tournament}): the community's mods and
  * their optional dependencies. The newest Modrinth file is looked up by the page itself; our unpublished mods come from
  * the public File Browser share, where {@code /download/latest/<kind>} redirects to the newest matching jar (or to the
- * share's page if none is found).
+ * share's page if none is found). The share's address is {@code PHANTASMON_DOWNLOADS_SHARE_BASE} in the {@code .env}
+ * (or {@code phantasmon.downloads.share-base}); without it there is no share: no file is listed and the links answer 404.
  */
 @RestController
 public class DownloadsPageController {
@@ -61,7 +62,7 @@ public class DownloadsPageController {
 	}
 
 	public DownloadsPageController(
-			@Value("${phantasmon.downloads.share-base:https://server-linux.tail192969.ts.net:10000}") String shareBase,
+			@Value("${phantasmon.downloads.share-base:${PHANTASMON_DOWNLOADS_SHARE_BASE:}}") String shareBase,
 			@Value("${phantasmon.downloads.share-hash:GZ8ZJDgR}") String shareHash) {
 		this.shareBase = shareBase;
 		this.shareHash = shareHash;
@@ -80,7 +81,7 @@ public class DownloadsPageController {
 
 	@GetMapping("/download/latest/{kind}")
 	public ResponseEntity<Void> latest(@PathVariable String kind) {
-		if (!KINDS.containsKey(kind)) {
+		if (!KINDS.containsKey(kind) || shareBase.isBlank()) {
 			return ResponseEntity.notFound().build();
 		}
 		FileView file = current().get(kind);
@@ -102,6 +103,9 @@ public class DownloadsPageController {
 
 	/** The share's root, newest file of each kind; null on error. */
 	private Map<String, FileView> read() {
+		if (shareBase.isBlank()) {
+			return null;
+		}
 		try {
 			HttpResponse<String> res = http.send(HttpRequest.newBuilder(URI.create(shareBase + "/api/public/share/" + shareHash))
 					.timeout(Duration.ofSeconds(8)).GET().build(), HttpResponse.BodyHandlers.ofString());

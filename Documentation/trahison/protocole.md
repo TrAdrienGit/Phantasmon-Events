@@ -402,7 +402,7 @@ Exemple (vue d'un joueur pendant le vote de la manche 2 ; deux joueurs et trois 
     "door_hints": [],
     "final_door": null,
     "doors_dead": [],
-    "game_masters": [{ "uuid": "0d5c7a52-1b7e-4c76-8d02-3f6b1a9e4c11", "name": "Gwen" }],
+    "game_masters": [{ "uuid": "0d5c7a52-1b7e-4c76-8d02-3f6b1a9e4c11", "name": "MystAria" }],
     "cabins": [{ "id": "cab_rg_pair", "closed": true, "state": "WAITING", "window_until": 1794796823445 }],
     "layout_version": 3,
     "doors_state": { "door_1_rg": "CLOSED", "exit_1_rg": "OPEN", "cabin_door_rg_pair": "OPEN", "door_final": "CLOSED" },

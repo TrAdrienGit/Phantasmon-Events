@@ -108,7 +108,7 @@ public final class EventNpcEntity extends RemotePlayer {
 		setPos(placeX, placeY, placeZ);
 		setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
 		// Looks at the nearest player within 10 blocks and follows them with its eyes — turning slowly, eased, never
-		// snapping round (Adrien 2026-11-02); with nobody near, slowly back to where it was posed facing.
+		// snapping round (2026-11-02); with nobody near, slowly back to where it was posed facing.
 		net.minecraft.world.entity.player.Player near = null;
 		double best = LOOK_RANGE * LOOK_RANGE;
 		for (net.minecraft.world.entity.player.Player player : level().players()) {

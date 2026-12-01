@@ -5,7 +5,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import com.mystaria.phantasmon.client.gui.PhantasmonTheme;
 
 /**
- * The events' screens in Phantasmon's look (Adrien 2026-11-08): with the Cobblemon look, a grey card behind the content,
+ * The events' screens in Phantasmon's look (2026-11-08): with the Cobblemon look, a grey card behind the content,
  * edged and lit as Showtime's menu, and teal titles; with V1, Minecraft's plain screen as before.
  */
 public final class EventsLook {

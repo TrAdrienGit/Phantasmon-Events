@@ -14,7 +14,7 @@ import java.util.UUID;
  * Losers bracket: rounds 1..2(k-1) — odd rounds play the losers bracket's survivors among themselves (round 1: the
  * winners bracket's round 1 losers), even rounds face them with the winners bracket's next losers (in reverse order,
  * to avoid rematches). Grand final: the winners bracket's champion against the losers bracket's; if the latter wins,
- * a reset final (Adrien: the one from the losers bracket must win twice).
+ * a reset final (the one from the losers bracket must win twice).
  *
  * <p>Slots: {@code null} not known yet, {@link #NOBODY} known to stay empty (a bye): a match against nobody is a
  * walkover.

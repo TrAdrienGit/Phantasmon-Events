@@ -62,7 +62,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * Phantasmon Events' mirror copies, built in <b>this dedicated server's</b> world (Adrien 2026-11-02, our own server:
+ * Phantasmon Events' mirror copies, built in <b>this dedicated server's</b> world (2026-11-02, our own server:
  * the copy is no longer a single-player world). It does what the admin's client did in single player
  * ({@code MirrorCopy}): the copy anchors posed on this server (by an admin, as before) are listed from the backend, their
  * terrain fetched tile by tile (16 × 16, the whole height), then every change followed, one way only — but by polling

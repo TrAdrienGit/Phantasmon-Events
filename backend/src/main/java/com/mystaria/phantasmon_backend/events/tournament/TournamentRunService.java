@@ -203,7 +203,7 @@ public class TournamentRunService implements TournamentHook {
 				}
 			}
 		}
-		// Paired, not forced into a lobby (Adrien 2026-10-30): the players launch their battle when and where they want.
+		// Paired, not forced into a lobby (2026-10-30): the players launch their battle when and where they want.
 		return tournamentService.changed(tournament);
 	}
 

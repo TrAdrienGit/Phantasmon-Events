@@ -7,7 +7,7 @@ import net.minecraft.client.Minecraft;
 import com.mystaria.events.hub.MirrorHubCommands;
 
 /**
- * Phantasmon Events' commands, all under {@code /phantasmon event} (Adrien 2026-10-30: as few commands as possible,
+ * Phantasmon Events' commands, all under {@code /phantasmon event} (2026-10-30: as few commands as possible,
  * the rest in menus):
  * <ul>
  * <li>{@code tournament}: opens the tournaments menu, where players register and check in, and admins create and run

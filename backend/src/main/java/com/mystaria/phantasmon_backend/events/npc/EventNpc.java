@@ -19,7 +19,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/** A trainer NPC of an event (Adrien 2026-11-02): a place, a look, a team and the AI that plays it. */
+/** A trainer NPC of an event (2026-11-02): a place, a look, a team and the AI that plays it. */
 @Entity
 @Table(name = "event_npcs")
 @Getter

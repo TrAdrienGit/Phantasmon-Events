@@ -30,7 +30,7 @@ import com.mystaria.phantasmon.client.hub.HubAvatarEntity;
  * <li>{@code create <name> <radius>}: a new mirror hub (radius from 1, no upper limit: admins only);</li>
  * <li>{@code anchor <hub>}: its anchor where the player stands; on a multiplayer server it sends the blocks (one per
  * hub), in a single-player world it receives them (one per admin); {@code anchor <hub> copy} poses a copy on a
- * multiplayer server too — our own dedicated server, whose server mod builds it (Adrien 2026-11-02) — and
+ * multiplayer server too — our own dedicated server, whose server mod builds it (2026-11-02) — and
  * {@code anchor <hub> source} a source;</li>
  * <li>{@code resize <hub> <delta>}: the radius grows (or shrinks, negative) around the same centre;</li>
  * <li>{@code debug <hub>}: shows or hides its limits (world border look), on this client;</li>

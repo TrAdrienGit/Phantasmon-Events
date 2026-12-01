@@ -24,13 +24,13 @@ import com.mystaria.phantasmon.client.api.PhantasmonApi;
 import com.mystaria.phantasmon.client.hub.HubAnchorDto;
 
 /**
- * Builds the copies of the mirror hubs (D-38) in a single-player world, in real blocks (choice of Adrien): the player's
+ * Builds the copies of the mirror hubs (D-38) in a single-player world, in real blocks (a design choice): the player's
  * COPY anchors of this world fetch the backend's terrain tile by tile (16 × 16, the whole height), then follow every
  * change sent by the server's players, one way only. Same heights as on the server (y -64 to 319), whatever the height
  * the anchor was posed at; never turned. A block changed by hand in the copy stays until the same block changes on the
  * server. A resized hub is built again.
  *
- * <p><b>Ghost blocks</b> (Adrien 2026-10-30): what the admin places by hand in the copy ({@link MirrorEdits}) is sent to
+ * <p><b>Ghost blocks</b> (2026-10-30): what the admin places by hand in the copy ({@link MirrorEdits}) is sent to
  * the backend and shown, client-only, to the players in the source zone ({@link MirrorGhosts}) and in the other
  * copies. Breaking a ghost removes it; breaking a real block stays here. A ghost removed (broken, cleared, or replaced
  * by a real block on the server) gives its tile back from the backend's terrain.

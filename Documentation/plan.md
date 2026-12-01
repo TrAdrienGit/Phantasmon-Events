@@ -1,13 +1,13 @@
 # Plan : Phantasmon Events, hubs miroirs
 
-> Rédigé le 2026-10-29 à la demande d'Adrien.
+> Rédigé le 2026-10-29 sur demande.
 
 ## 1. Objectif
 
-Phantasmon Events est un add-on de Phantasmon (jar client séparé, qui dépend de Phantasmon) pour qu'Adrien crée
-ses propres événements. Première brique : les **hubs miroirs**.
+Phantasmon Events est un add-on de Phantasmon (jar client séparé, qui dépend de Phantasmon) pour créer
+des événements. Première brique : les **hubs miroirs**.
 
-- Un admin de Phantasmon (MystAria_, TheMashen : `admins.txt` du backend) délimite une zone sur le **serveur
+- Un admin de Phantasmon (MystAria_, TestPlayer2 : `admins.txt` du backend) délimite une zone sur le **serveur
   multijoueur**. Seuls les admins créent ou suppriment ces hubs.
 - Le même hub se pose dans un **monde solo**, et les blocs de la zone du serveur y sont recopiés.
 - Les mises à jour se font en temps réel, **dans un seul sens** : un bloc posé ou cassé sur le serveur change aussi
@@ -15,7 +15,7 @@ ses propres événements. Première brique : les **hubs miroirs**.
 - Tout ce que Phantasmon offre dans un hub reste disponible : avatars des joueurs de l'autre côté, vocal (D-36),
   combats Ghost.
 
-## 2. Choix d'Adrien (2026-10-29)
+## 2. Choix retenus (2026-10-29)
 
 | Sujet | Choix |
 |---|---|
@@ -76,13 +76,13 @@ Côté backend, une nouvelle décision **D-38** (hubs miroirs), dans les deux do
 | E1 | Phantasmon : API d'extension (hub sans schematic, messages Events). Backend : D-38, table des hubs miroirs, commandes admin `create` / `delete` / `list` | Un admin crée un hub miroir, il apparaît dans la liste |
 | E2 | Capture : instantanés et deltas envoyés par les clients sur le serveur, copie de référence au backend | Le backend a une copie juste de la zone, mise à jour quand on pose ou casse un bloc |
 | E3 | Copie solo : pose de la copie, construction en vrais blocs, deltas en direct, rotation | Un bloc posé sur le serveur apparaît dans le monde solo en quelques secondes |
-| E4 | Hub Phantasmon complet : avatars, vocal, combats Ghost entre la zone et les copies | Validation en jeu par Adrien (serveur + monde solo) |
+| E4 | Hub Phantasmon complet : avatars, vocal, combats Ghost entre la zone et les copies | Validation en jeu (serveur + monde solo) |
 
 Ensuite : le [jeu de trahison](trahison/README.md), dans Events même (décision du 2026-11-13). Le moteur d'événements (portes, chronos, points, panneau de maître du jeu) se construit avec lui.
 
 ## 7. État (2026-10-29)
 
-E0 à E3 faites et validées en jeu par Adrien, avec ses ajustements (décision D-38) : une seule commande
+E0 à E3 faites et validées en jeu, avec les ajustements demandés (décision D-38) : une seule commande
 `/phantasmon event hub anchor` (source sur un serveur, copie en solo), taille par rayon sans limite haute, toute la hauteur
 du monde, Anchors jamais tournés, terrain par colonnes de 16 × 16. E4 : avatars, vocal et combats Ghost validés.
 
@@ -127,7 +127,7 @@ Sur le modèle validé de « Champion d'arène » (`intro/LeagueIntro`, une mise
 - L'intro générique `phantasmon_events:gym_leader` (étoile dorée) reste, pour les récompenses déjà données.
 - La page Récompenses les liste en quatre colonnes, sans champ espèce.
 
-## Dresseurs PNJ (Adrien 2026-11-02)
+## Dresseurs PNJ (2026-11-02)
 
 - Un admin pose un dresseur PNJ où il se tient, dans un événement : `/phantasmon event npc create <événement> <nom>`
   (l'événement est créé fermé s'il n'existe pas). Les joueurs ne voient et ne défient les PNJ d'un événement que s'il
@@ -139,7 +139,7 @@ Sur le modèle validé de « Champion d'arène » (`intro/LeagueIntro`, une mise
   plus proche) exactement là où se tient l'admin, tourné comme lui.
 - Il regarde le joueur le plus proche dans un rayon de 10 blocs et le suit des yeux, en tournant lentement (tête, puis
   corps au-delà de 45°) ; personne : il revient doucement à son orientation.
-- **Dans un hub** (Adrien 2026-11-03) : posé ou déplacé à l'intérieur de la zone d'un hub, le PNJ appartient à ce hub ;
+- **Dans un hub** (2026-11-03) : posé ou déplacé à l'intérieur de la zone d'un hub, le PNJ appartient à ce hub ;
   sa place est gardée en coordonnées du hub et chaque client le montre dans chaque zone de ce hub (la source, les
   copies, les ancres ordinaires), donc tous ceux qui ont ce hub le voient et peuvent le défier. Hors de tout hub, il
   reste à sa place dans son monde.
@@ -171,7 +171,7 @@ Sur le modèle validé de « Champion d'arène » (`intro/LeagueIntro`, une mise
   - à venir : régler les poids d'après les parties.
 - Côté client : entité joueur locale (`npc/EventNpcEntity`) ; liste relue à l'arrivée, au changement de dimension, toutes les 30 s et sur `EventsNpcsChanged`.
 
-## La copie sur notre serveur dédié (Adrien 2026-11-02, voie 3 choisie)
+## La copie sur notre serveur dédié (2026-11-02, voie 3 choisie)
 
 La copie d'un hub miroir peut maintenant être **la map de notre serveur dédié** (server-linux, Cobblemon Academy, monde
 issu de Mirror) au lieu d'un monde solo :

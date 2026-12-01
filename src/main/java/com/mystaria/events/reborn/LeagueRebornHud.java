@@ -15,7 +15,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 
 /**
- * The League Reborn field in play, top centre of the battle screen (Adrien 2026-11-18), in the style of Cobblemon
+ * The League Reborn field in play, top centre of the battle screen (2026-11-18), in the style of Cobblemon
  * Battle Extras' weather and terrain lines and right under them: the field's name, and the turns a temporary field has
  * left ("Electric Terrain (4)"). Read from the battle messages every client gets ({@link LeagueReborn}'s texts carry
  * the field id and its turns), so the host, the guest and spectators all see it.

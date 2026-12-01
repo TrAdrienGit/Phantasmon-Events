@@ -20,7 +20,7 @@ import com.mystaria.phantasmon.client.api.PhantasmonApi;
 import com.mystaria.phantasmon.client.gui.menu.MenuUi;
 
 /**
- * Admin: an event's trainer NPC (Adrien 2026-11-02), redone in Phantasmon's menu look with drop-down lists
+ * Admin: an event's trainer NPC (2026-11-02), redone in Phantasmon's menu look with drop-down lists
  * (2026-11-18). Its identity (name, skin, event), its battles (AI level, format, AI debug), what they impose from
  * Cobblemon Battle Showtime (intro, the NPC starring in it, and ambiance), its team copied from the admin's; then
  * moved where the admin stands, its event opened or closed, tried out, deleted.
@@ -358,7 +358,7 @@ public final class NpcEditScreen extends Screen {
 	/**
 	 * Where the admin stands, facing where they look: the place of an NPC posed or moved there. Inside a hub's zone, the
 	 * place is given in that hub's coordinates ({@code hub}): the NPC then belongs to the hub and stands in all its
-	 * zones (Adrien 2026-11-03).
+	 * zones (2026-11-03).
 	 */
 	static Map<String, Object> here() {
 		Minecraft mc = Minecraft.getInstance();

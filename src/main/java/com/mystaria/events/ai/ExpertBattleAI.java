@@ -47,7 +47,7 @@ import com.google.gson.JsonParser;
 import net.minecraft.core.registries.BuiltInRegistries;
 
 /**
- * Phantasmon's own competitive AI, level {@code expert} (Adrien 2026-11-03), third version. Single battles only (the
+ * Phantasmon's own competitive AI, level {@code expert} (2026-11-03), third version. Single battles only (the
  * only kind Phantasmon plays).
  *
  * <p><b>What it knows of the opponent</b>: what a player would — the Pokémon on the field (species, level, HP, stat
@@ -55,7 +55,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
  * Smogon's usage stats ({@code assets/phantasmon_events/ai/smogon_sets.json}, {@code tools/smogon_sets.py}): usual moves, item,
  * ability, EV spread and nature. It never reads the opponent's real set (only for a Pokémon Smogon has no data on).
  *
- * <p><b>The team picture</b> (Adrien 2026-11-03: teams are rock-paper-scissors cycles — whoever breaks the cycle is
+ * <p><b>The team picture</b> (2026-11-03: teams are rock-paper-scissors cycles — whoever breaks the cycle is
  * left with a win condition, so Pokémon must be read as checks and preserved): every Pokémon of each side against every
  * one of the other in a one-on-one table (best damage both ways with HP, Speed and priority: who wins). From it:
  * <ul>
@@ -95,7 +95,7 @@ public final class ExpertBattleAI implements PhantasmonBattleAI {
 	}
 
 	private final Map<UUID, Revealed> revealed = new HashMap<>();
-	/** The NPC's AI debug (Adrien 2026-11-03): each decision explained in the chat of the player battling it. */
+	/** The NPC's AI debug (2026-11-03): each decision explained in the chat of the player battling it. */
 	private final boolean debug;
 
 	public ExpertBattleAI() {
@@ -268,7 +268,7 @@ public final class ExpertBattleAI implements PhantasmonBattleAI {
 			zUsed = true;
 		}
 		// No target in a single battle: a spread move (Earthquake, Surf…) refuses one and the battle would wait forever
-		// (Adrien's test 2026-11-03: "You can't choose a target for Earthquake").
+		// (test of 2026-11-03: "You can't choose a target for Earthquake").
 		return new MoveActionResponse(best.moveId, null, gimmick);
 	}
 
@@ -822,7 +822,7 @@ public final class ExpertBattleAI implements PhantasmonBattleAI {
 			return s;
 		}
 
-		/** Sucker Punch and Thunderclap fail when the target switches or uses a status move (Adrien 2026-11-03). */
+		/** Sucker Punch and Thunderclap fail when the target switches or uses a status move (2026-11-03). */
 		private boolean failsAgainst(boolean ours, State s, Action action, Action other) {
 			Mon user = ours ? mine.get(s.myActive) : theirs.get(s.foeActive);
 			String name = user.moveList.get(action.move).getName();
@@ -943,7 +943,7 @@ public final class ExpertBattleAI implements PhantasmonBattleAI {
 					(ours ? s.myHp : s.foeHp)[ours ? s.myActive : s.foeActive] -= user.maxHp * 0.1 * acts;
 				}
 				if (contact(move) && !user.ability.equals("longreach") && !user.item.equals("protectivepads")) {
-					// Adrien 2026-11-03: Garchomp's Rocky Helmet + Rough Skin punish every contact hit.
+					// 2026-11-03: Garchomp's Rocky Helmet + Rough Skin punish every contact hit.
 					double punished = (target.item.equals("rockyhelmet") ? 1.0 / 6 : 0)
 							+ (target.ability.equals("roughskin") || target.ability.equals("ironbarbs") ? 1.0 / 8 : 0);
 					(ours ? s.myHp : s.foeHp)[ours ? s.myActive : s.foeActive] -= user.maxHp * punished * acts;
@@ -1069,7 +1069,7 @@ public final class ExpertBattleAI implements PhantasmonBattleAI {
 		/**
 		 * The same with the field multipliers of each side (boosts of the Pokémon facing each other): a boosted sweeper
 		 * beats what it beat not, and must be answered. A priority move that finishes the other wins whatever the
-		 * Speed (Adrien 2026-11-03: winning the race with priority).
+		 * Speed (2026-11-03: winning the race with priority).
 		 */
 		double duel(int i, int j, double myHp, double foeHp, double myAttack, double mySpeed, double myDefence, double foeAttack,
 				double foeSpeed, double foeDefence) {

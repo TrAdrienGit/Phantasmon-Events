@@ -1,13 +1,13 @@
 # Plan : séparer Phantasmon Events de Phantasmon
 
-> Plan du 2026-11-10, validé par Adrien le même jour (décision D-41). Suivi côté Phantasmon : TODO-35
+> Plan du 2026-11-10, validé le même jour (décision D-41). Suivi côté Phantasmon : TODO-35
 > (`Phantasmon-*/Documentation/project/known-issues.md`).
 >
-> **Avancement** : **séparation terminée le 2026-11-10** (E1 à E5, voir §4). Validé en jeu par Adrien : IA expert et
+> **Avancement** : **séparation terminée le 2026-11-10** (E1 à E5, voir §4). Validé en jeu : IA expert et
 > Reborn-Tweak ; hubs miroirs pas encore retestés en jeu depuis E2. Les décisions ouvertes (§5) suivent les propositions tant
-> qu'Adrien ne dit pas autre chose ; la 1 doit être tranchée avant E2.
+> qu'aucune autre décision n'est prise ; la 1 doit être tranchée avant E2.
 
-## 1. Le besoin (Adrien, 2026-11-10)
+## 1. Le besoin (2026-11-10)
 
 Events est **facultatif**. L'admin d'un serveur qui ne veut que Phantasmon installe le mod Phantasmon et fait
 tourner le backend Phantasmon, sans rien d'Events. Celui qui veut les deux (nous) fait tourner **le même backend**,
@@ -117,7 +117,7 @@ Phantasmon-Events/
 
 | Étape | Contenu | Vérification |
 |---|---|---|
-| E0 | Ce plan validé par Adrien ; décisions ouvertes tranchées (§5) ; décision D-41 écrite dans les deux dépôts Phantasmon | — |
+| E0 | Ce plan validé ; décisions ouvertes tranchées (§5) ; décision D-41 écrite dans les deux dépôts Phantasmon | — |
 | E1 | Backend : points d'extension dans le cœur, Events encore dedans mais branché dessus. Aucun changement de comportement | 228 tests verts |
 | E2 | Backend : création de `Phantasmon-Events/backend/`, déplacement du package `events/`, de ses tests et migrations ; dossier `addons/` et lanceur | Tests des deux côtés ; essai sur copie de la base de prod ; backend sans module = Phantasmon seul |
 | E3 | Serveur Ubuntu : `deploy-ubuntu.sh` installe aussi le module s'il est construit ; service systemd avec `loader.path` | Déploiement réel, tournois / miroirs / PNJ testés en jeu |
@@ -136,7 +136,7 @@ dans `HubCatalogService` et les règles des Anchors miroirs dans `HubAnchorServi
 
 **E4 faite (2026-11-10).** Phantasmon : interface `api/PhantasmonBattleAI` (choix du meneur `orderTeam`, remplaçant après K.O., `onChoiceRefused` pour le debug) et `PhantasmonApi.registerBattleAi(niveau, fabrique)` ; `GhostBattles.ai` ne connaît plus que les niveaux de Cobblemon et les niveaux enregistrés (inconnu : `normal`, avec un avertissement dans le journal). Events : `ai/ExpertBattleAI`, `ai/RebornBattleAI`, `assets/phantasmon_events/ai/` et `tools/smogon_sets.py`, enregistrés au démarrage (`expert`, `reborn`, `reborn_tweak`). Compilé et déployé dans les 4 instances ; combats PNJ à valider en jeu.
 
-**E2 faite (2026-11-10).** Décision 1 tranchée par Adrien : « type de hub » dans le cœur, le reste côté Events.
+**E2 faite (2026-11-10).** Décision 1 tranchée : « type de hub » dans le cœur, le reste côté Events.
 - Cœur : `hubs.kind` (V25 ; `mirror` et `radius` supprimés, le rayon se déduit de la taille, donc aucune table Events
   n'a été nécessaire), `hub_anchors.role` libre, point d'extension `addon/HubKind` (taille, rôle et placement des
   Anchors, champs ajoutés aux vues), `addon/BackendAddon` (`GET /version` → `addons`). Jar exécutable en

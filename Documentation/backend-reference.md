@@ -67,7 +67,7 @@ par `POST /hub/anchors` avec `"role": "SOURCE"` (une par hub, `ERROR_HUB_SOURCE_
 
 ### 2.1 Dresseurs PNJ des événements
 
-Phantasmon Events (Adrien 2026-11-02). Un dresseur PNJ appartient à un événement ; les joueurs ne le voient et ne le
+Phantasmon Events (2026-11-02). Un dresseur PNJ appartient à un événement ; les joueurs ne le voient et ne le
 défient que si l'événement est ouvert, les admins toujours (pour le régler). Chaque changement envoie
 `EventsNpcsChanged` à tous les clients connectés, qui relisent la liste.
 
@@ -109,6 +109,12 @@ configuré, `404` ; jeton faux, `403 ERROR_SERVER_TOKEN`.
 - `POST /server/mirror/{hub}/ghosts` `{ "changes": [[x, y, z, state], ...] }` → `{ "changed" }` : blocs posés
   (`state`) ou cassés (`""`) à la main par un opérateur dans la copie de ce serveur, traités comme les blocs fantômes
   d'une copie solo (montrés dans la zone source et les autres copies).
+
+### Pages de téléchargements et de la ligue
+
+`/download` et `/league` lisent un partage public File Browser, dont l'adresse est `PHANTASMON_DOWNLOADS_SHARE_BASE`
+dans le `.env` du backend (ou la propriété `phantasmon.downloads.share-base`). Sans elle, aucun fichier n'est listé,
+les liens de téléchargement répondent `404` et la page de la ligue sert la copie embarquée dans le jar.
 
 ## 3. Messages WebSocket
 

@@ -5,7 +5,7 @@
 > Source : les scripts de Reborn (`C:\Jeux\Pokémon Reborn\Scripts`) et le wiki
 > (https://pokemon-reborn.fandom.com/wiki/Field_Effects), pour vérifier.
 
-## 1. Ce que veut Adrien
+## 1. Le besoin
 
 - Des combats avec nos règles en plus de celles de Smogon : les terrains. Devenu le modificateur **League Reborn**
   (§4).
@@ -105,7 +105,7 @@ Le code est le même pour l'hôte et l'autre joueur : seul l'hôte calcule, l'au
 
 ## 4. League Reborn : un modificateur, pas un format
 
-Décision d'Adrien (2026-11-18) : ce n'est **pas un format de plus**. C'est un **modificateur**, « **League Reborn** »,
+Décision (2026-11-18) : ce n'est **pas un format de plus**. C'est un **modificateur**, « **League Reborn** »,
 qui se greffe sur n'importe quel format Smogon du lobby, par un **interrupteur** :
 
 - format Smogon seul (ses règles, rien d'autre) : les tournois, les combats vanilla ;
@@ -142,7 +142,7 @@ L'IA Reborn d'Events est une copie fidèle de celle de Reborn, dont on avait mis
 endroits dans `Battle_AI.rb`). On la remet, pour que les champions jouent avec leur terrain. L'IA experte apprend les
 multiplicateurs (dégâts estimés avec le terrain), pas plus.
 
-## 8. Décisions (Adrien, 2026-11-18)
+## 8. Décisions (2026-11-18)
 
 - [x] **Pas de format maison** : un modificateur **League Reborn**, interrupteur sur un format Smogon (§4).
 - [x] **Règles de base** : celles du format Smogon choisi ; surtout National Dex Gen 9 pour l'instant, un règlement
@@ -184,7 +184,7 @@ installé), et les dégâts comparés au calcul de Reborn, avant d'aller en jeu.
 - `tools/reborn-fields/test.js <dossier showdown>` : 11 tests dans le Showdown de Cobblemon (dossier `showdown/` d'une
   instance), tous verts.
 
-**2026-11-18 (suite) : branché dans le jeu (validé en jeu par Adrien le même jour).**
+**2026-11-18 (suite) : branché dans le jeu (validé en jeu le même jour).**
 
 - Backend : récompense `FIELD` (valeur = id du terrain), `BattleLobbySetField`, `field` / `field_fixed` / `fields` dans
   `BattleLobbyUpdated`, la règle ajoutée à `battle_rules`, et **celui qui pose le terrain héberge** (l'autre n'a pas
@@ -201,10 +201,10 @@ installé), et les dégâts comparés au calcul de Reborn, avant d'aller en jeu.
   Un texte propre à un message de Reborn se branche par la clé `league_reborn.<terrain>.move|type|change.<n>` :
   s'il existe dans le fichier de langue, il remplace le générique (238 messages à écrire, lot suivant).
 
-Essai en jeu validé par Adrien (PNJ sur Cave, Séisme fait s'effondrer la grotte). Affichage du terrain en haut au centre
+Essai en jeu validé (PNJ sur Cave, Séisme fait s'effondrer la grotte). Affichage du terrain en haut au centre
 (`LeagueRebornHud`, style Battle Extras, sous ses lignes) avec les tours restants d'un terrain temporaire.
 
-**2026-11-18 (suite) : le code propre aux 4 terrains de base (validé en jeu par Adrien : Spore, Vive-Attaque, soin Herbu, Cage-Éclair).**
+**2026-11-18 (suite) : le code propre aux 4 terrains de base (validé en jeu : Spore, Vive-Attaque, soin Herbu, Cage-Éclair).**
 
 Le code écrit à la main dans les scripts de Reborn (hors Rejuvenation) pour Electric, Grassy, Misty et Psychic, dans
 `engine.js` :
@@ -236,7 +236,7 @@ Le code écrit à la main dans les scripts de Reborn (hors Rejuvenation) pour El
   comportement de Showdown (testé).
 - `test.js` : 28 tests, tous verts.
 
-**2026-11-18 (suite) : lot 2, les terrains aquatiques (validé en jeu par Adrien le même jour).**
+**2026-11-18 (suite) : lot 2, les terrains aquatiques (validé en jeu le même jour).**
 
 Water Surface, Underwater, Murkwater Surface et Swamp, plus ce que Reborn partage entre terrains :
 
@@ -272,7 +272,7 @@ Showdown réagissent pour l'instant à ses 4 terrains) ; Gobe-Bombe sous l'eau. 
 `ceil` de `fieldTypeChange`) ; Showdown arrondit les multiplicateurs au 4096e, Reborn calcule en flottants (écarts
 d'un point de dégâts possibles).
 
-**2026-11-18 (suite) : lots 3 à 8, tous les autres terrains (validés en jeu par Adrien le même jour, poussés : `f2371b9`, `5f64984`).**
+**2026-11-18 (suite) : lots 3 à 8, tous les autres terrains (validés en jeu le même jour, poussés : `f2371b9`, `5f64984`).**
 
 Le code propre de Reborn pour les 37 terrains restants, en un passage (même méthode : `HOOKS`, `shared`, `PATCHES`) :
 
@@ -346,7 +346,7 @@ n'ont en fait pas de code de terrain dans Reborn.
   +2 de Showdown.
 - Textes `league_reborn.text.seed_*` FR/EN. `test.js` : 5 tests de plus, tous verts.
 
-**2026-11-19 : une ambiance et un stade pour chaque terrain (validé en jeu par Adrien, poussé).**
+**2026-11-19 : une ambiance et un stade pour chaque terrain (validé en jeu, poussé).**
 
 - `reborn/RebornAmbiance` : la table terrain → ambiance de Cobblemon Battle Showtime, imposée au combat
   (`ShowtimeHooks.setAmbianceOverride`) ; le stade du terrain (mer, fond marin, grottes, landes, halls…) quand le
@@ -367,7 +367,7 @@ n'ont en fait pas de code de terrain dans Reborn.
 - Référence de qualité : Crystal Cavern → Cave (2026-11-20 : caméra large qui tourne, secousses, débris).
 - Les graphes des changements de terrain sont sur la page `/wiki` du site public (Village 14).
 
-**2026-11-22 : les combats vus de loin (validé en jeu par Adrien).**
+**2026-11-22 : les combats vus de loin (validé en jeu).**
 
 - `reborn/DistantFields` : un joueur qui regarde de loin un combat League Reborn voit l'ambiance de son terrain
   (`ShowtimeHooks.addDistantAmbianceOverride`) ; les vrais blocs autour du terrain sont habillés de ceux du stade.

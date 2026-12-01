@@ -9,7 +9,7 @@ import net.minecraft.world.entity.Entity;
 
 import com.mystaria.events.tournament.TournamentOpponent;
 
-/** The opponent of the current tournament match glows, through walls (Adrien 2026-10-30). */
+/** The opponent of the current tournament match glows, through walls (2026-10-30). */
 @Mixin(Entity.class)
 abstract class EntityGlowOpponentMixin {
 

@@ -36,7 +36,7 @@ import com.cobblemon.mod.common.pokemon.Pokemon;
 import com.mystaria.events.ai.ExpertBattleAI.Mon;
 
 /**
- * The AI of Pokémon Reborn, level {@code reborn} (Adrien 2026-11-03: "un graal en termes de difficulté"), translated
+ * The AI of Pokémon Reborn, level {@code reborn} (2026-11-03: "un graal en termes de difficulté"), translated
  * from Reborn's {@code Battle_AI.rb} at its highest skill ({@code BESTSKILL}), single battles only. Reborn's field
  * effects, double battles, boss Pokémon and item use (NPCs have no bag) are left out.
  *
@@ -181,7 +181,7 @@ public final class RebornBattleAI implements PhantasmonBattleAI {
 	}
 
 	/**
-	 * Reborn-Tweak (Adrien 2026-11-07) leads with the expert's choice; plain Reborn, as in the game, with the first of
+	 * Reborn-Tweak (2026-11-07) leads with the expert's choice; plain Reborn, as in the game, with the first of
 	 * its team.
 	 */
 	@Override
