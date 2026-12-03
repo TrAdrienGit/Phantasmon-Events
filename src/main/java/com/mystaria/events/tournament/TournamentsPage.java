@@ -79,7 +79,7 @@ public final class TournamentsPage implements MenuPage {
 	/** Phantasmon Events' startup: the menu page, and a refresh on every {@code EventsTournamentChanged}. */
 	public static void register() {
 		PhantasmonApi.registerMenuPage(new PhantasmonApi.MenuPageEntry(ID, Component.translatable("phantasmon_events.tp.title"),
-				() -> Minecraft.getInstance().player != null, TournamentsPage::new));
+				() -> Minecraft.getInstance().player != null && PhantasmonApi.isAuthenticated(), TournamentsPage::new));
 		PhantasmonApi.onEventsMessage((type, data) -> {
 			if ("EventsTournamentChanged".equals(type) && open != null) {
 				open.refresh();

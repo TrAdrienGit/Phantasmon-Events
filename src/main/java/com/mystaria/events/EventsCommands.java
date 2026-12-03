@@ -25,7 +25,7 @@ public final class EventsCommands {
 
 	public static void register() {
 		ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> dispatcher.register(
-				ClientCommandManager.literal("phantasmon").then(ClientCommandManager.literal("event")
+				ClientCommandManager.literal("phantasmon").requires(s -> com.mystaria.phantasmon.client.api.PhantasmonApi.isBackendSet()).then(ClientCommandManager.literal("event")
 						.then(ClientCommandManager.literal("tournament").executes(context -> {
 							// The chat closes after the command: the screen opens on the next tick.
 							Minecraft.getInstance().tell(() -> com.mystaria.phantasmon.client.api.PhantasmonApi.openMenu(com.mystaria.events.tournament.TournamentsPage.ID));

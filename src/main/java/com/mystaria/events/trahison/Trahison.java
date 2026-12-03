@@ -74,17 +74,17 @@ public final class Trahison {
 		com.mystaria.events.trahison.screen.GmMenuPage.register();
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			while (MAP_KEY.consumeClick()) {
-				if (client.screen == null && client.player != null) {
+				if (client.screen == null && client.player != null && PhantasmonApi.requireBackend()) {
 					com.mystaria.events.trahison.screen.MapScreen.open();
 				}
 			}
 			while (GM_KEY.consumeClick()) {
-				if (client.screen == null && client.player != null) {
+				if (client.screen == null && client.player != null && PhantasmonApi.requireBackend()) {
 					com.mystaria.events.trahison.screen.GmScreen.open();
 				}
 			}
 			while (MENU_KEY.consumeClick()) {
-				if (client.screen == null && client.player != null) {
+				if (client.screen == null && client.player != null && PhantasmonApi.requireBackend()) {
 					com.mystaria.events.trahison.screen.GameScreen.open();
 				}
 			}

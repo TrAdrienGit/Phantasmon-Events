@@ -53,7 +53,7 @@ public final class PhantasmonEvents implements ClientModInitializer {
 		MirrorGhosts.register();
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			while (tournaments.consumeClick()) {
-				if (client.screen == null) {
+				if (client.screen == null && com.mystaria.phantasmon.client.api.PhantasmonApi.requireBackend()) {
 					com.mystaria.phantasmon.client.api.PhantasmonApi.openMenu(com.mystaria.events.tournament.TournamentsPage.ID);
 				}
 			}
