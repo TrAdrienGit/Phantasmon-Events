@@ -12,6 +12,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
@@ -36,16 +38,34 @@ import tools.jackson.databind.json.JsonMapper;
 @RestController
 public class DownloadsPageController {
 
-	/** What the share holds, by key: the file name's start and its extension. */
-	private record Kind(String prefix, String extension) {
+	/**
+	 * What the share holds, by key: the file name's pattern, whose groups are the version numbers. A version holds no
+	 * letters, so "cobblemon-battle-showtime-" does not also match its resource pack.
+	 */
+	private record Kind(Pattern name) {
+		static Kind of(String prefix, String extension) {
+			return new Kind(Pattern.compile(Pattern.quote(prefix) + "(" + VERSION + ")" + Pattern.quote(extension)));
+		}
+
+		/** The displayed version, or null when the name is not of this kind. */
+		String version(String file) {
+			Matcher m = name.matcher(file);
+			return !m.matches() ? null : m.groupCount() == 1 ? m.group(1) : m.group(1) + " + Events " + m.group(2);
+		}
 	}
 
+	private static final String VERSION = "[0-9][0-9.]*";
+	/**
+	 * "events" is the bundle since 2026-12-05 (the published main file: Events with Phantasmon nested inside,
+	 * phantasmon-&lt;P&gt;+events-&lt;E&gt;.jar); its key stays "events" so the links already shared keep working.
+	 * "core" is Phantasmon alone.
+	 */
 	private static final Map<String, Kind> KINDS = Map.of(
-			"core", new Kind("phantasmon-client-", ".jar"),
-			"events", new Kind("phantasmon-events-", ".jar"),
-			"showtime", new Kind("cobblemon-battle-showtime-", ".jar"),
-			"phantasmon-pack", new Kind("phantasmon-resource-pack-", ".zip"),
-			"showtime-pack", new Kind("cobblemon-battle-showtime-resource-pack-", ".zip"));
+			"core", Kind.of("phantasmon-client-", ".jar"),
+			"events", new Kind(Pattern.compile("phantasmon-(" + VERSION + ")\\+events-(" + VERSION + ")\\.jar")),
+			"showtime", Kind.of("cobblemon-battle-showtime-", ".jar"),
+			"phantasmon-pack", Kind.of("phantasmon-resource-pack-", ".zip"),
+			"showtime-pack", Kind.of("cobblemon-battle-showtime-resource-pack-", ".zip"));
 	private static final Duration KEPT = Duration.ofMinutes(1);
 
 	private final String shareBase;
@@ -120,11 +140,8 @@ public class DownloadsPageController {
 					continue;
 				}
 				for (Map.Entry<String, Kind> kind : KINDS.entrySet()) {
-					Kind k = kind.getValue();
-					String version = name.startsWith(k.prefix()) && name.endsWith(k.extension())
-							? name.substring(k.prefix().length(), name.length() - k.extension().length()) : null;
-					// "cobblemon-battle-showtime-" also starts its pack's name: a version holds no letters.
-					if (version == null || !version.matches("[0-9][0-9.]*")) {
+					String version = kind.getValue().version(name);
+					if (version == null) {
 						continue;
 					}
 					FileView best = found.get(kind.getKey());

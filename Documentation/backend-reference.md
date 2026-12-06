@@ -123,6 +123,16 @@ les liens de téléchargement répondent `404` et la page de la ligue sert la co
 L'identifiant du partage dans cette adresse est la propriété `phantasmon.downloads.share-hash` (valeur par défaut
 écrite dans `DownloadsPageController` et `LeaguePageController`) ; le changer si le partage est recréé.
 
+Types de fichiers de `/download/latest/{kind}` (le plus récent de chaque type à la racine du partage) :
+
+| Type | Fichier | Version affichée |
+|---|---|---|
+| `events` | bundle `phantasmon-<P>+events-<E>.jar` (Events avec Phantasmon imbriqué, fichier principal, depuis le 2026-12-05 ; le jar d'Events seul n'est plus envoyé) | `<P> + Events <E>` |
+| `core` | Phantasmon seul, `phantasmon-client-<P>.jar` | `<P>` |
+| `showtime`, `showtime-pack`, `phantasmon-pack` | `cobblemon-battle-showtime-<V>.jar` et les packs de ressources `.zip` | `<V>` |
+
+Le type `events` garde son nom pour que les liens déjà partagés mènent au bundle.
+
 ## 3. Messages WebSocket
 
 Reçus par le cœur et confiés au module (`EventsWsHandler`), ou envoyés par lui.

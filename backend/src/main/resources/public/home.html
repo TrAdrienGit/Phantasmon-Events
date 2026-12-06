@@ -74,8 +74,8 @@
   // The newest file of each of MystAria's mods in the cloud (DownloadsPageController); Modrinth for Showtime if newer.
   const MODS = [
     { key: 'showtime', name: 'Cobblemon Battle Showtime', modrinth: 'cobblemon-battle-showtime' },
-    { key: 'core', name: 'Phantasmon Core' },
-    { key: 'events', name: 'Phantasmon Events' },
+    { key: 'events', name: 'Phantasmon + Events' },
+    { key: 'core', name: L('Phantasmon seul', 'Phantasmon alone') },
   ];
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const day = iso => new Date(iso).toLocaleDateString(L('fr-FR', 'en-GB'), { day: 'numeric', month: 'long', year: 'numeric' });

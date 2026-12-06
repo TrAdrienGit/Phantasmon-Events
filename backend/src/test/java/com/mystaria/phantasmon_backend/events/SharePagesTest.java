@@ -41,7 +41,11 @@ class SharePagesTest {
 			byte[] body = """
 					{"items":[
 					{"name":"phantasmon-client-1.0.1.jar","modified":"2026-01-01T00:00:00Z"},
-					{"name":"phantasmon-client-1.0.2.jar","modified":"2026-01-02T00:00:00Z"}]}
+					{"name":"phantasmon-client-1.0.2.jar","modified":"2026-01-02T00:00:00Z"},
+					{"name":"phantasmon-events-0.9.0.jar","modified":"2026-01-04T00:00:00Z"},
+					{"name":"phantasmon-1.0.2+events-0.9.1.jar","modified":"2026-01-03T00:00:00Z"},
+					{"name":"cobblemon-battle-showtime-1.7.0.jar","modified":"2026-01-01T00:00:00Z"},
+					{"name":"cobblemon-battle-showtime-resource-pack-1.0.3.zip","modified":"2026-01-05T00:00:00Z"}]}
 					""".getBytes(StandardCharsets.UTF_8);
 			exchange.sendResponseHeaders(200, body.length);
 			try (OutputStream out = exchange.getResponseBody()) {
@@ -55,6 +59,13 @@ class SharePagesTest {
 
 			assertThat(downloads.latest("core").getHeaders().getLocation())
 					.isEqualTo(URI.create(base + "/api/public/dl/hash/phantasmon-client-1.0.2.jar"));
+			// "events" is the bundle (Events with Phantasmon inside), never a former Events jar alone.
+			assertThat(downloads.latest("events").getHeaders().getLocation())
+					.isEqualTo(URI.create(base + "/api/public/dl/hash/phantasmon-1.0.2%2Bevents-0.9.1.jar"));
+			assertThat(downloads.files().getBody().get("events").version()).isEqualTo("1.0.2 + Events 0.9.1");
+			// Showtime's pack starts like Showtime's jar: each stays its own kind.
+			assertThat(downloads.files().getBody().get("showtime").name()).isEqualTo("cobblemon-battle-showtime-1.7.0.jar");
+			assertThat(downloads.files().getBody().get("showtime-pack").version()).isEqualTo("1.0.3");
 		} finally {
 			share.stop(0);
 		}

@@ -103,14 +103,18 @@
                  { label: 'Cloud', cloud: 'showtime', alt: true }] },
        { name: L('Pack de ressources Showtime', 'Showtime resource pack'), icon: 'showtimePack', pack: true, desc: L('Les musiques de combat, de victoire et de défaite de Showtime.', 'Showtime\'s battle, victory and defeat music.'),
          tags: [L('Pack de ressources', 'Resource pack')], links: [{ label: 'Cloud Phantasmon', cloud: 'showtime-pack' }] }],
-      [{ name: 'Phantasmon Core', icon: 'core', desc: L('Le mod de base de la communauté Phantasmon.', 'The Phantasmon community\'s base mod.'), tags: [L('Pas encore publié', 'Not published yet')],
-         github: 'https://github.com/TrAdrienGit/Phantasmon-Client',
-         links: [{ label: 'Cloud Phantasmon', cloud: 'core' }] },
+      // Since 2026-12-05 the cloud holds Phantasmon with Events in one jar (the bundle, key "events") and Phantasmon alone
+      // (key "core"): one of the two, never both.
+      [{ name: 'Phantasmon + Events', icon: 'events', desc: L('Le mod de la communauté Phantasmon avec ses événements, tournois et ligues, en un seul fichier. C\'est celui-ci qu\'il faut installer.', 'The Phantasmon community\'s mod with its events, tournaments and leagues, in a single file. This is the one to install.'),
+         tags: [L('Pas encore publié', 'Not published yet'), L('Fichier principal', 'Main file')],
+         github: 'https://github.com/TrAdrienGit/Phantasmon-Events',
+         links: [{ label: 'Cloud Phantasmon', cloud: 'events' }] },
        { name: L('Pack de ressources Phantasmon', 'Phantasmon resource pack'), icon: 'phantasmonPack', pack: true, desc: L('Les musiques du hall de Phantasmon.', 'Phantasmon\'s lobby music.'),
          tags: [L('Pack de ressources', 'Resource pack')], links: [{ label: 'Cloud Phantasmon', cloud: 'phantasmon-pack' }] }],
-      [{ name: 'Phantasmon Events', icon: 'events', desc: L('Événements, tournois et ligues de la communauté.', 'The community\'s events, tournaments and leagues.'), tags: [L('Pas encore publié', 'Not published yet'), L('Nécessite Phantasmon Core', 'Requires Phantasmon Core')],
-         github: 'https://github.com/TrAdrienGit/Phantasmon-Events',
-         links: [{ label: 'Cloud Phantasmon', cloud: 'events' }] }] ] },
+      [{ name: L('Phantasmon seul', 'Phantasmon alone'), icon: 'core', desc: L('Le mod de base, sans les événements. Ne l\'installez pas avec Phantasmon + Events : un seul des deux.', 'The base mod, without the events. Do not install it with Phantasmon + Events: only one of the two.'),
+         tags: [L('Pas encore publié', 'Not published yet')],
+         github: 'https://github.com/TrAdrienGit/Phantasmon-Client',
+         links: [{ label: 'Cloud Phantasmon', cloud: 'core' }] }] ] },
   ];
   const OPTIONAL = [
     { name: 'Cobblemon Battle Extras', icon: 'extras', desc: L('Ajouts aux combats Cobblemon, pris en charge par nos mods.', 'Additions to Cobblemon battles, supported by our mods.'), tags: [L('Optionnel', 'Optional')],
