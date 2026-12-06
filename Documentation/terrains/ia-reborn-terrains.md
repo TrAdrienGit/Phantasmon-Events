@@ -46,7 +46,7 @@ Ce fichier sert de brief aux agents qui portent le code, lot par lot.
 4. Ne rien changer d'autre que ce que demande le lot. Ne pas toucher à engine.js, fields.json, ni aux autres dépôts.
    Ne pas commiter, ne pas déployer.
 5. Code en anglais, commentaires courts, style du fichier (tabulations, `ExpertBattleAI.id`, `B`/`Mv`).
-6. Vérifier : `cd W:/GitHub/Phantasmon/Phantasmon-Events && JAVA_HOME="/c/Program Files/Microsoft/jdk-25.0.4.101-hotspot" ./gradlew compileJava -q`
+6. Vérifier : `./gradlew compileJava -q` à la racine du dépôt, avec `JAVA_HOME` sur un JDK 25,
    doit passer.
 7. Compte rendu court (≤ 25 lignes) : nombre de branches portées, liste des non portées avec la raison, méthodes
    ajoutées. Ajouter la même chose en fin de ce fichier, section « Journal ».

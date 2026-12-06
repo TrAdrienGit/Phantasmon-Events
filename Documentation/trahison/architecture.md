@@ -118,7 +118,7 @@ Backend (`com.mystaria.phantasmon_backend.events.trahison`) :
 | Vocal du hub | `HubVoice` (client et backend), décision D-36 | `Phantasmon-Client/.../voice/`, `Phantasmon-Backend/.../hub/HubVoice.java` |
 | Combat contre un PNJ | `PhantasmonApi.startNpcBattle`, `NpcOpponentProvider` | cœur et `Phantasmon-Events/.../npc/` |
 | Pokémon affiché à côté du joueur | Les Ghosts de Phantasmon | `Phantasmon-Client/.../ghost/` |
-| Page dans le menu Phantasmon, onglet du gestionnaire de hubs | `PhantasmonApi.registerMenuPage`, `registerHubManagerTab` | `PhantasmonApi` |
+| Page dans le menu Phantasmon, onglet du gestionnaire de hubs | `PhantasmonApi.registerMenuPage` (emplacement `MenuSlot.MAIN` après Hubs, ou `MenuSlot.TOOLS` après Musique), `registerHubManagerTab` | `PhantasmonApi` |
 
 ## 4. Le modèle du jeu (backend)
 

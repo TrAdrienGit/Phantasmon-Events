@@ -21,6 +21,7 @@ par le backend Phantasmon depuis `addons/` ; Minecraft ne fait qu'afficher.
 ## Commandes
 - `./gradlew build --refresh-dependencies` (JDK 25) après un changement du client ou de Showtime.
 - Le module serveur est construit et installé par `Phantasmon-Backend/scripts/deploy-ubuntu.sh`.
+- `./gradlew bundleJar` : jar de publication (Events avec Phantasmon imbriqué), dans `build/bundle/` ; voir `Phantasmon-Client/Documentation/publication/release-checklist.md`.
 
 ## Règles propres
 - Un hub miroir est à sens unique, du serveur vers le monde solo : rien n'est renvoyé au serveur.

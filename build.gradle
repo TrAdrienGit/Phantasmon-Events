@@ -79,3 +79,37 @@ jar {
 		rename { "${it}_$projectName" }
 	}
 }
+
+// Publication bundle (2026-12-04): one jar holding Phantasmon Events and, nested inside it, Phantasmon itself (Fabric's
+// jar-in-jar). It is the main file of the single "Phantasmon" project on Modrinth and CurseForge; Phantasmon alone is
+// that project's additional file. Showtime stays a separate project, declared as a dependency. Not part of `build`.
+configurations {
+	bundledPhantasmon {
+		transitive = false
+	}
+}
+
+dependencies {
+	bundledPhantasmon "com.mystaria.phantasmon:phantasmon-client:${project.phantasmon_version}"
+}
+
+tasks.register('bundleJar', Zip) {
+	group = 'build'
+	description = 'Builds phantasmon-<version>+events-<version>.jar: Events with Phantasmon nested inside.'
+	def phantasmonVersion = project.phantasmon_version
+	def nested = "META-INF/jars/phantasmon-client-${phantasmonVersion}.jar"
+	archiveFileName = "phantasmon-${phantasmonVersion}+events-${project.version}.jar"
+	destinationDirectory = layout.buildDirectory.dir('bundle')
+	def archives = services.get(ArchiveOperations) // zipTree at execution time, configuration-cache safe
+	from(remapJar.archiveFile.map { archives.zipTree(it) }) {
+		filesMatching('fabric.mod.json') {
+			filter { String line ->
+				line.contains('"environment": "client",') ? line + "\n\t\"jars\": [{\"file\": \"${nested}\"}]," : line
+			}
+		}
+	}
+	from(configurations.bundledPhantasmon) {
+		into 'META-INF/jars'
+		rename { "phantasmon-client-${phantasmonVersion}.jar" }
+	}
+}

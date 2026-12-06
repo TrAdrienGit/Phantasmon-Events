@@ -35,7 +35,7 @@
 		"java": ">=21",
 		"fabric-api": "*",
 		"cobblemon": ">=1.8.1",
-		"phantasmon": ">=0.1.66 <0.2.0",
+		"phantasmon": ">=0.2.0 <0.3.0",
 		"cobblemon_battle_showtime": ">=1.7.30 <2.0.0"
 	}
 }

@@ -32,8 +32,8 @@
 
 ## 2. Le lobby (un compte admin, un hub miroir)
 
-- [ ] Se placer dans le hub miroir de la soirée ; l'écran du MJ s'ouvre : `/phantasmon event trahison gm` (ou le bouton du menu
-  Phantasmon). Résultat :
+- [ ] Se placer dans le hub miroir de la soirée ; l'écran du MJ s'ouvre : `/phantasmon event trahison gm` (ou la page « Maître du jeu
+  Trahison » du menu Phantasmon, parmi les outils après Musique). Résultat :
 - [ ] Charte UI : l'écran à 320 × 180 et 854 × 480, échelles 2 à 4 (section « Charte UI » de [`tests-humains.md`](tests-humains.md)).
   Résultat :
 - [ ] « Créer la partie » : la partie passe en `LOBBY` ; pour l'essai, `test_room` = `essai_cobblemon` si la banque a moins

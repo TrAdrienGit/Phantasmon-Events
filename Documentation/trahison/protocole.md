@@ -1412,5 +1412,5 @@ Réglages (`offers`, `leaks`, `race`, tous vrais par défaut ; lobby, `set_setti
 La vue du maître du jeu (`gm`) gagne : `log` (les 300 dernières entrées `{at, type, data}`, **réservé aux maîtres du jeu** : aucune autre vue
 n'a de journal), `offer` (`{seat, made, round, forced}`), `settings.offers`, `leaks`, `race`, `announce_deaths`. Le panneau (`screen/GmScreen`,
 `/phantasmon event trahison gm`, touche « Trahison : panneau du maître du jeu » non liée par défaut, page « Maître du jeu Trahison » du menu pour
-les admins) a cinq onglets : Joueurs, Salles, Votes, Journal (filtrable), Réglages. Les phrases libres s'écrivent dans le chat :
+les admins, parmi les outils après Musique depuis le 2026-12-06 : `PhantasmonApi.MenuSlot.TOOLS`) a cinq onglets : Joueurs, Salles, Votes, Journal (filtrable), Réglages. Les phrases libres s'écrivent dans le chat :
 `/phantasmon event trahison whisper <place> <texte>` et `... say <texte>`.

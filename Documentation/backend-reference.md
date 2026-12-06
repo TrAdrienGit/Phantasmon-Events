@@ -190,19 +190,19 @@ en V18-V19 et V22-V24), la ligne de base `0` puis les `IF NOT EXISTS` ne changen
 |---|---|---|
 | 1 | `V1__tournaments.sql` | Ancien V18 + V19 : `tournaments`, `tournament_players`, `tournament_matches` (§5.2) |
 | 2 | `V2__event_npcs.sql` | Ancien V22 à V24 : `event_groups`, `event_npcs` (§5.3) |
+| 3 | `V3__mirror_anchor_roles.sql` | Règles des Anchors miroirs : `uq_events_mirror_source` (une `SOURCE` par hub), `uq_events_mirror_copy` (une `COPY` par admin et par hub) |
+| 4 | `V4__tournament_check_in_dates.sql` | `tournaments.check_in_opens_at`, `check_in_closes_at` (2026-11-11) : le check-in s'ouvre et le tournoi démarre à ces dates |
+| 5 | `V5__tournament_display_name.sql` | `tournaments.display_name` (2026-11-12) : le nom lisible, l'identifiant en est tiré |
+| 6 | `V6__trahison_games.sql` | `trahison_games` (2026-11-16) : une ligne par partie du jeu de trahison (§5.5) |
+| 7 | `V7__trahison_layouts.sql` | `trahison_layouts` (2026-11-16) : les versions du plan fixe du jeu de trahison, par hub (§5.6) |
+| 8 | `V8__trahison_rooms.sql` | `trahison_rooms` (2026-11-16) : la banque de salles du jeu de trahison, une ligne par salle (§5.7) |
 | 9 | `V9__trahison_step_times.sql` | `trahison_step_times` (2026-11-16) : le temps mesuré de chaque étape réellement résolue (T3.6, §5.8) |
 | 10 | `V10__trahison_map_notes.sql` | `trahison_map_notes` (2026-11-17) : traits et bloc-notes de la carte, une ligne par partie et par compte (T11.4, §5.9) |
 | 11 | `V11__event_npc_intro_ambiance.sql` | `event_npcs.intro`, `event_npcs.ambiance` (2026-11-18) : intro et ambiance Showtime imposées aux combats du PNJ |
 | 12 | `V12__event_npc_field.sql` | `event_npcs.field` (2026-11-18) : terrain League Reborn imposé aux combats du PNJ |
+| 13 | `V13__event_npc_scene.sql` | `event_npcs.ambiance` passe en VARCHAR(270) (2026-11-19) : une scène `<ambiance>|<stade>` tient deux ids |
 | 14 | `V14__event_hub_ambiances.sql` | `event_hub_ambiances` (2026-11-19) : l'ambiance Showtime de chaque hub (§5.10) |
 | 15 | `V15__event_npc_reborn_ai.sql` | `event_npcs.ai` passe en VARCHAR(48) (2026-11-20) ; `reborn` et `reborn_tweak` deviennent les niveaux Reborn à réglages équivalents |
-| 13 | `V13__event_npc_scene.sql` | `event_npcs.ambiance` passe en VARCHAR(270) (2026-11-19) : une scène `<ambiance>|<stade>` tient deux ids |
-| 8 | `V8__trahison_rooms.sql` | `trahison_rooms` (2026-11-16) : la banque de salles du jeu de trahison, une ligne par salle (§5.7) |
-| 7 | `V7__trahison_layouts.sql` | `trahison_layouts` (2026-11-16) : les versions du plan fixe du jeu de trahison, par hub (§5.6) |
-| 6 | `V6__trahison_games.sql` | `trahison_games` (2026-11-16) : une ligne par partie du jeu de trahison (§5.5) |
-| 5 | `V5__tournament_display_name.sql` | `tournaments.display_name` (2026-11-12) : le nom lisible, l'identifiant en est tiré |
-| 4 | `V4__tournament_check_in_dates.sql` | `tournaments.check_in_opens_at`, `check_in_closes_at` (2026-11-11) : le check-in s'ouvre et le tournoi démarre à ces dates |
-| 3 | `V3__mirror_anchor_roles.sql` | Règles des Anchors miroirs : `uq_events_mirror_source` (une `SOURCE` par hub), `uq_events_mirror_copy` (une `COPY` par admin et par hub) |
 
 ### 5.2 Tournois (ancien V18-V19 du cœur, V1 du module)
 
@@ -254,7 +254,9 @@ en V18-V19 et V22-V24), la ligne de base `0` puis les `IF NOT EXISTS` ne changen
 Pas de table propre : un hub miroir est une ligne de `hubs` avec `kind = 'MIRROR'` (V25 du cœur), un carré de côté
 `size_x = 2 * rayon + 1` sur toute la hauteur (`size_y = 384`) ; ses Anchors ont le rôle `SOURCE` ou `COPY`
 (`uq_events_mirror_source`, `uq_events_mirror_copy`, V3 du module). Le terrain est hors base
-(`hub_schematics/hub_<nom>/mirror.bin`), les blocs fantômes en mémoire.
+(`hub_schematics/hub_<nom>/mirror.bin`), les blocs fantômes en mémoire. Un terrain enregistré que personne n'a
+utilisé depuis 10 minutes (ni copie abonnée, ni joueur qui le regarde) quitte la mémoire et sera relu dans
+`mirror.bin` à la demande (`MirrorService.unloadIfIdle`, 2026-11-26) ; un enregistrement raté le garde en mémoire.
 
 ### 5.5 `trahison_games` (V6 du module)
 

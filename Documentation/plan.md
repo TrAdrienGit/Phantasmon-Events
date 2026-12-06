@@ -86,6 +86,18 @@ E0 à E3 faites et validées en jeu, avec les ajustements demandés (décision D
 `/phantasmon event hub anchor` (source sur un serveur, copie en solo), taille par rayon sans limite haute, toute la hauteur
 du monde, Anchors jamais tournés, terrain par colonnes de 16 × 16. E4 : avatars, vocal et combats Ghost validés.
 
+## Sans backend (2026-12-03)
+
+Tant qu'aucune adresse de backend n'est réglée dans Phantasmon, Events ne fait rien : `/phantasmon event` n'existe pas
+(`PhantasmonApi.isBackendSet`), la touche des tournois et les touches du jeu de trahison passent par
+`PhantasmonApi.requireBackend`, et la page Tournois n'apparaît qu'une fois connecté (`isAuthenticated`).
+
+## Pages du menu Phantasmon
+
+- **Tournois** (`tournament/TournamentsPage`) : emplacement principal, juste après Hubs.
+- **Maître du jeu Trahison** (`trahison/screen/GmMenuPage`, admins) : parmi les outils, après Musique
+  (`PhantasmonApi.MenuSlot.TOOLS`, 2026-12-06 ; demande un Phantasmon qui a `MenuSlot`, 0.1.133 au 2026-12-06 : voir « Problèmes connus » du README).
+
 ## Gestionnaire des hubs : onglet « Hubs Event » (fait, 2026-11-10)
 
 Phantasmon a un gestionnaire des hubs pour les admins (touche H). Events y ajoute son onglet « Hubs Event »
@@ -146,7 +158,7 @@ Sur le modèle validé de « Champion d'arène » (`intro/LeagueIntro`, une mise
 - Le combat : comme le combat solo admin — le client du joueur fait tourner le moteur, l'IA joue le PNJ ; un vrai combat
   Ghost (Showtime, intro, ambiance), regardable, jamais enregistré.
 - IA : Aléatoire, puis l'« IA forte » de Cobblemon (Facile 1, Normale 3, Difficile 4, Très difficile 5), puis
-  **Expert**, l'IA maison (`ai/ExpertBattleAI` dans Phantasmon Events depuis le 2026-11-10, TODO-35 ; combats simples seulement, les seuls joués) :
+  **Expert**, l'IA maison (`ai/ExpertBattleAI` dans Phantasmon Events depuis le 2026-11-10, TODO-35 ; pensée pour les combats simples) :
   - v1 (2026-11-03) : calcul de dégâts proche des jeux, un tour d'avance contre la meilleure réponse adverse ;
   - v2 (2026-11-03) : ne lit plus la vraie équipe adverse — ce qui est visible (Pokémon sur le terrain, PV, boosts,
     statut, attaques déjà utilisées, Pokémon déjà vus) et le reste tiré des statistiques Smogon d'octobre 2026
@@ -176,6 +188,10 @@ Sur le modèle validé de « Champion d'arène » (`intro/LeagueIntro`, une mise
   comme dans Reborn. L'éditeur du PNJ montre quatre listes quand « Reborn » est choisi. Les anciens `reborn` et
   `reborn_tweak` sont convertis par V15. Portage des terrains : [`terrains/ia-reborn-terrains.md`](terrains/ia-reborn-terrains.md).
   Validée en jeu, commitée le 2026-12-01.
+- **Formats** (2026-11-27) : la liste du format dans l'éditeur reprend tout le catalogue du lobby, par groupes (Simples,
+  Doubles, Aléatoires, Autres ; National Dex, Gen 9, Champions). Un PNJ peut donc jouer en double (VGC Champions
+  compris) : les IA Expert et Reborn raisonnent alors contre le premier adversaire encore debout
+  (`ai/PhantasmonAiSupport`). Pas de validation en jeu notée pour les doubles.
 - Côté client : entité joueur locale (`npc/EventNpcEntity`) ; liste relue à l'arrivée, au changement de dimension, toutes les 30 s et sur `EventsNpcsChanged`.
 
 ## La copie sur notre serveur dédié (2026-11-02, voie 3 choisie)

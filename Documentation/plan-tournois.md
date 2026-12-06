@@ -22,7 +22,7 @@
 | Rondes d'un weekly | **Nombre calculé** (log₂ du nombre de joueurs, arrondi au-dessus), que l'admin peut changer : ajouter une ronde, arrêter plus tôt |
 | Passage d'une ronde à l'autre | **Jamais automatique** : un admin l'annonce |
 | Interfaces | **En jeu** (écrans Phantasmon) **et page web** publique en lecture seule (classement, rondes, arbre), pour Discord ou un stream |
-| Format de combat | **Un format Smogon obligatoire** par tournoi, parmi les 19 du lobby Ghost (National Dex en tête : NatDex, Ubers, UU, RU, Monotype, LC, 1v1, AG ; puis OU, Ubers, UU, RU, NU, PU, ZU, LC, Monotype, 1v1, AG) ; imposé dans le lobby, équipes vérifiées |
+| Format de combat | **Un format Smogon obligatoire** par tournoi, parmi 22 formats du lobby Ghost (`TournamentForm.FORMATS` : National Dex en tête : NatDex, Ubers, UU, RU, Monotype, LC, 1v1, AG ; puis OU, Ubers, UU, RU, NU, PU, ZU, LC, Monotype, 1v1, AG ; puis Champions OU, UU et NatDex, depuis le 2026-11-27) ; imposé dans le lobby, équipes vérifiées |
 | Grande finale | Le joueur venu du loser bracket doit battre **deux fois** celui du winner bracket (finale de remise à zéro) |
 | Forfaits | Déclarés **par un admin** seulement |
 | Annonces | Dans le chat des inscrits **et au milieu de l'écran** (titre et sous-titre façon `/title`) |
@@ -129,8 +129,8 @@ Chaque phase se termine par une validation en jeu.
 
 ## 9. Affichage refait (fait et validé le 2026-11-11)
 
-**En jeu**, les tournois sont une page du menu Phantasmon (« Tournois », `TournamentsPage`, ouverte aussi par la
-touche des tournois et `/events`), dans la DA V2, en grand format (640 × 360) :
+**En jeu**, les tournois sont une page du menu Phantasmon (« Tournois », `TournamentsPage`, placée après Hubs, ouverte aussi par la
+touche des tournois et `/phantasmon event tournament` ; visible une fois connecté au backend), dans la DA V2, en grand format (640 × 360) :
 
 - **Liste** : cartes par tournoi (couleur de statut, format, Bo, type, têtes des premiers inscrits, prochaine date,
   badge « Inscrit » / « Présent »), filtres « À venir · en cours » / « Terminés », bouton de création (admins).

@@ -2,7 +2,7 @@
 
 > 2026-11-18. Les combats de la Ligue (arènes, Conseil 4, Maître) se jouent dans un **format maison** avec les
 > **terrains de Pokémon Reborn**, à l'identique. Les combats « vanilla » restent pour les tournois.
-> Source : les scripts de Reborn (`C:\Jeux\Pokémon Reborn\Scripts`) et le wiki
+> Source : les scripts de Reborn (dossier `Scripts` du jeu) et le wiki
 > (https://pokemon-reborn.fandom.com/wiki/Field_Effects), pour vérifier.
 
 ## 1. Le besoin
