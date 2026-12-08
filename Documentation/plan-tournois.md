@@ -21,7 +21,7 @@
 | Lancement | **Invitation automatique** : à l'annonce d'une ronde, le backend invite les deux joueurs de chaque match ; le lobby Ghost habituel s'ouvre |
 | Rondes d'un weekly | **Nombre calculé** (log₂ du nombre de joueurs, arrondi au-dessus), que l'admin peut changer : ajouter une ronde, arrêter plus tôt |
 | Passage d'une ronde à l'autre | **Jamais automatique** : un admin l'annonce |
-| Interfaces | **En jeu** (écrans Phantasmon) **et page web** publique en lecture seule (classement, rondes, arbre), pour Discord ou un stream |
+| Interfaces | **En jeu** (écrans Phantasmon) **et page web** publique en lecture seule (classement, rondes, arbre), pour Discord ou un stream. Depuis le 2026-12-08, la page vit dans un site communautaire privé, à part ; Events ne garde que son API `/public/tournaments` |
 | Format de combat | **Un format Smogon obligatoire** par tournoi, parmi 22 formats du lobby Ghost (`TournamentForm.FORMATS` : National Dex en tête : NatDex, Ubers, UU, RU, Monotype, LC, 1v1, AG ; puis OU, Ubers, UU, RU, NU, PU, ZU, LC, Monotype, 1v1, AG ; puis Champions OU, UU et NatDex, depuis le 2026-11-27) ; imposé dans le lobby, équipes vérifiées |
 | Grande finale | Le joueur venu du loser bracket doit battre **deux fois** celui du winner bracket (finale de remise à zéro) |
 | Forfaits | Déclarés **par un admin** seulement |

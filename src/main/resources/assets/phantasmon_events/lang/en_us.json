@@ -308,7 +308,6 @@
   "phantasmon_events.tp.admin.delete": "Erase",
   "phantasmon_events.tp.admin.auto_check_in": "The check-in will open by itself on %s.",
   "phantasmon_events.tp.admin.auto_start": "The tournament will start by itself on %s, with the players present, and its first round will open.",
-  "phantasmon_events.tp.admin.web": "Public page: %s",
   "phantasmon_events.tp.form.create_title": "New tournament",
   "phantasmon_events.tp.form.edit_title": "Tournament's dates",
   "phantasmon_events.tp.form.name": "Tournament's name",

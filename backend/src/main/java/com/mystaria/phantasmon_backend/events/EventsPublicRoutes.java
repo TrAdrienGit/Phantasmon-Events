@@ -14,9 +14,9 @@ public class EventsPublicRoutes implements PublicRoutesProvider {
 	@Override
 	public List<PublicRoute> publicRoutes() {
 		return List.of(
-				// The public site Village 14 (SitePages): home, tournaments (read only, no player UUIDs), downloads; old /t, /d.
-				new PublicRoute(HttpMethod.GET, "/", "/home", "/home/", "/site/*", "/league", "/league/", "/wiki", "/wiki/", "/league/data", "/league/fields", "/tournament", "/tournament/", "/tournament/*", "/download", "/download/", "/download/latest/*",
-						"/download/files", "/t", "/t/", "/t/*", "/d", "/d/", "/d/latest/*", "/public/tournaments", "/public/tournaments/*", "/public/heads/*", "/public/skins/*", "/league/icon"),
+				// The tournaments, read only and without the players' UUIDs, and the players' faces and skins: what a community
+				// site shows of the events.
+				new PublicRoute(HttpMethod.GET, "/public/tournaments", "/public/tournaments/*", "/public/heads/*", "/public/skins/*"),
 				// Our dedicated server's mirror copy: checked by its own token (ServerMirrorController).
 				new PublicRoute(HttpMethod.GET, "/server/mirror/**"),
 				new PublicRoute(HttpMethod.POST, "/server/mirror/*/ghosts"));

@@ -795,12 +795,6 @@ public final class TournamentsPage implements MenuPage {
 		if (("REGISTRATION".equals(t.status()) || "CHECK_IN".equals(t.status())) && t.checkInClosesAt() != null) {
 			notes.add(Component.translatable("phantasmon_events.tp.admin.auto_start", when(t.checkInClosesAt())));
 		}
-		if (running) {
-			// The backend this client uses (it can move: Oracle migration), not a fixed host.
-			java.net.URI backend = com.mystaria.phantasmon.client.network.BackendConfig.BASE_URL;
-			String host = backend == null ? "?" : backend.getHost() + (backend.getPort() > 0 ? ":" + backend.getPort() : "");
-			notes.add(Component.translatable("phantasmon_events.tp.admin.web", host + "/t/" + t.name()));
-		}
 		for (Component note : notes) {
 			ny += MenuUi.paragraph(g, note, x, ny, w, c.muted()) + 4;
 		}

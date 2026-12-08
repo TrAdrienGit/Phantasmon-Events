@@ -365,7 +365,8 @@ n'ont en fait pas de code de terrain dans Reborn.
   62 fichiers : cristaux qui poussent, s'éteignent ou s'effondrent, eau polluée, purifiée, gelée, plongée et remontée,
   herbe, brume, poison, lave qui refroidit, arrivée et départ d'un terrain).
 - Référence de qualité : Crystal Cavern → Cave (2026-11-20 : caméra large qui tourne, secousses, débris).
-- Les graphes des changements de terrain sont sur la page `/wiki` du site public (Village 14).
+- Les graphes des changements de terrain sont sur le wiki du site communautaire, un projet privé à part depuis le
+  2026-12-08, qui les construit à partir de `league_reborn/fields.json`.
 
 **2026-11-22 : les combats vus de loin (validé en jeu).**
 

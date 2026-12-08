@@ -1,22 +1,15 @@
 package com.mystaria.phantasmon_backend.events.tournament;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 
-import org.springframework.core.io.ClassPathResource;
-import org.springframework.http.CacheControl;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * The tournaments' public page (plan-tournois.md, phase T5): no account, read only, for Discord or a stream —
- * {@code /tournament} lists the tournaments, {@code /tournament/<name>} shows one (players, rounds, standings or bracket), kept up to
- * date by the page itself. The players' UUIDs are left out.
+ * The tournaments read without an account (plan-tournois.md, phase T5), for a community site or a stream overlay:
+ * {@code /public/tournaments} lists them, {@code /public/tournaments/<name>} gives one (players, rounds, standings or
+ * bracket). The players' UUIDs are left out.
  */
 @RestController
 public class PublicTournamentController {
@@ -35,11 +28,6 @@ public class PublicTournamentController {
 	@GetMapping("/public/tournaments/{name}")
 	public TournamentService.View get(@PathVariable String name) {
 		return anonymous(service.get(name));
-	}
-
-	@GetMapping({ "/tournament", "/tournament/", "/tournament/{name}" })
-	public ResponseEntity<String> page() throws IOException {
-		return com.mystaria.phantasmon_backend.events.SitePages.page("tournament.html");
 	}
 
 	private static TournamentService.View anonymous(TournamentService.View view) {

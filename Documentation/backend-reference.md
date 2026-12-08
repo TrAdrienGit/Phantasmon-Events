@@ -41,11 +41,7 @@ Toutes demandent un jeton de joueur, sauf la page publique des tournois et la co
 | `POST` | `/admin/tournaments` | Admin | Créer un tournoi |
 | `POST` | `/admin/tournaments/{name}/schedule`, `/check-in`, `/start`, `/rounds`, `/next-round`, `/finish`, `/cancel`, `/reinvite`, `/result`, `/players` | Admin | Piloter le tournoi |
 | `DELETE` | `/admin/tournaments/{name}`, `/admin/tournaments/{name}/players/{username}` | Admin | Effacer un tournoi fini ou annulé ; retirer un joueur |
-| `GET` | `/tournament`, `/tournament/{name}`, `/public/tournaments`, `/public/tournaments/{name}` | Public | Page web des tournois (sans UUID de joueur) |
-| `GET` | `/`, `/home`, `/site/{name}.png` | Public | Accueil du site public « Village 14 » (en-tête commun `public/site-header.html`) et ses images |
-| `GET` | `/t`, `/t/{name}`, `/d`, `/d/latest/{kind}` | Public | Anciennes adresses : redirection permanente (301) vers `/tournament` et `/download` |
-| `GET` | `/download`, `/download/files`, `/download/latest/{kind}` | Public | Page des téléchargements, liste des derniers fichiers du partage, redirection vers le dernier jar d'un type (voir plus bas) |
-| `GET` | `/league`, `/league/data`, `/league/icon`, `/league/fields`, `/wiki` | Public | Page de la ligue (contenu `site/ligue.json` du partage, sinon `public/league.json` du jar), son icône, et le wiki des terrains |
+| `GET` | `/public/tournaments`, `/public/tournaments/{name}` | Public | Tournois en lecture seule, sans UUID de joueur, pour un site communautaire ou un stream |
 | `GET` | `/public/skins/{username}` | Public | Corps du joueur tiré du skin Mojang, comme `/public/heads` |
 | `GET` | `/public/heads/{username}` | Public | Tête du joueur (PNG 64 × 64, visage et calque du chapeau), tirée du skin Mojang par le backend et gardée 6 h ; 404 pour un inconnu ou sans skin |
 | `GET` | `/events/mirror/{hub}`, `/events/mirror/{hub}/tile/{tx}/{tz}`, `/events/mirror/{hub}/ghosts` | Joueur | Terrain d'un hub miroir (D-38) |
@@ -114,24 +110,6 @@ configuré, `404` ; jeton faux, `403 ERROR_SERVER_TOKEN`.
 - `POST /server/mirror/{hub}/ghosts` `{ "changes": [[x, y, z, state], ...] }` → `{ "changed" }` : blocs posés
   (`state`) ou cassés (`""`) à la main par un opérateur dans la copie de ce serveur, traités comme les blocs fantômes
   d'une copie solo (montrés dans la zone source et les autres copies).
-
-### Pages de téléchargements et de la ligue
-
-`/download` et `/league` lisent un partage public File Browser, dont l'adresse est `PHANTASMON_DOWNLOADS_SHARE_BASE`
-dans le `.env` du backend (ou la propriété `phantasmon.downloads.share-base`). Sans elle, aucun fichier n'est listé,
-les liens de téléchargement répondent `404` et la page de la ligue sert la copie embarquée dans le jar.
-L'identifiant du partage dans cette adresse est la propriété `phantasmon.downloads.share-hash` (valeur par défaut
-écrite dans `DownloadsPageController` et `LeaguePageController`) ; le changer si le partage est recréé.
-
-Types de fichiers de `/download/latest/{kind}` (le plus récent de chaque type à la racine du partage) :
-
-| Type | Fichier | Version affichée |
-|---|---|---|
-| `events` | bundle `phantasmon-<P>+events-<E>.jar` (Events avec Phantasmon imbriqué, fichier principal, depuis le 2026-12-05 ; le jar d'Events seul n'est plus envoyé) | `<P> + Events <E>` |
-| `core` | Phantasmon seul, `phantasmon-client-<P>.jar` | `<P>` |
-| `showtime`, `showtime-pack`, `phantasmon-pack` | `cobblemon-battle-showtime-<V>.jar` et les packs de ressources `.zip` | `<V>` |
-
-Le type `events` garde son nom pour que les liens déjà partagés mènent au bundle.
 
 ## 3. Messages WebSocket
 
