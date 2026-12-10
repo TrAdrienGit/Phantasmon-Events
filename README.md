@@ -68,7 +68,7 @@ Toutes côté client, sous `/phantasmon event`. Le reste passe par le menu de Ph
 
 - **Plage de dépendance à Showtime** : `fabric.mod.json` demande `cobblemon_battle_showtime >=1.7.30 <2.0.0` (Phantasmon
   en demande déjà `>=1.7.39`), sans vérification de la plus ancienne version de Showtime qui suffit aux méthodes
-  appelées. La borne vers Phantasmon est `>=0.2.0 <0.3.0` depuis la 0.2.0 (2026-12-07), qui apporte `MenuSlot` et
+  appelées. La borne vers Phantasmon est `>=0.2.26 <0.3.0` (2026-12-10, `registerUpdateCheck`) ; avant, `>=0.2.0`, qui apporte `MenuSlot` et
   `isBackendSet`.
 
 ## Documentation

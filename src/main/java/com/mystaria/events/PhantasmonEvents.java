@@ -22,6 +22,7 @@ public final class PhantasmonEvents implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		EventsCommands.register();
+		com.mystaria.phantasmon.client.api.PhantasmonApi.registerUpdateCheck(MOD_ID, "TrAdrienGit/Phantasmon-Events");
 			com.mystaria.events.trahison.Trahison.register();
 		com.mystaria.events.tournament.TournamentsPage.register();
 		com.mystaria.events.tournament.TournamentAnnouncer.register();
