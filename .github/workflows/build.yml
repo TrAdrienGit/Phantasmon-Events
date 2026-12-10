@@ -15,6 +15,9 @@ jobs:
           # Loom needs a JDK 25 to run Gradle; the mod itself targets Java 21.
           java-version: '25'
           distribution: 'microsoft'
+      # Caches Gradle's downloads: a plugin repository that does not answer once no longer fails the build.
+      - name: setup gradle
+        uses: gradle/actions/setup-gradle@v6
       # Phantasmon Events compiles against Cobblemon Battle Showtime and Phantasmon, from Maven local.
       - name: checkout Cobblemon Battle Showtime
         uses: actions/checkout@v6
@@ -31,9 +34,14 @@ jobs:
           path: Phantasmon-Client
       - name: publish Phantasmon to Maven local
         working-directory: Phantasmon-Client
-        run: chmod +x ./gradlew && ./gradlew publishToMavenLocal
+        run: chmod +x ./gradlew && ./gradlew publishToMavenLocal -Pshowtime_version=$(grep '^version=' ../Cobblemon-Battle-Showtime/gradle.properties | cut -d= -f2 | tr -d '\r')
+      # Built against the Showtime and Phantasmon just published, whatever versions their main branches have reached:
+      # the versions pinned here can be ahead of them (pushed first) or behind them (bumped by a later build).
       - name: build
-        run: chmod +x ./gradlew && ./gradlew build
+        run: >-
+          chmod +x ./gradlew && ./gradlew build
+          -Pshowtime_version=$(grep '^version=' Cobblemon-Battle-Showtime/gradle.properties | cut -d= -f2 | tr -d '\r')
+          -Pphantasmon_version=$(grep '^version=' Phantasmon-Client/gradle.properties | cut -d= -f2 | tr -d '\r')
       - name: capture build artifacts
         uses: actions/upload-artifact@v7
         with:
