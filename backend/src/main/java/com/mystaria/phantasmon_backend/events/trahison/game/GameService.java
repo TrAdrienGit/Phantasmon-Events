@@ -145,6 +145,29 @@ public class GameService {
 		return null;
 	}
 
+	/** Whether this account has any part (player, game master, spectator) in a game that has not ended. */
+	public boolean inUnfinishedGame(UUID uuid) {
+		for (Game g : byHub.values()) {
+			synchronized (g) {
+				if (g.phase != Phase.ENDED && (g.indexOf(uuid) >= 0 || g.gameMasters.contains(uuid) || g.spectators.containsKey(uuid))) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/** The ended games still in memory, when an account is deleted (D-45); the stored ones are the eraser's. */
+	public void anonymizeEnded(UUID player, UUID anonymous, String anonymousName) {
+		for (Game g : byId.values()) {
+			synchronized (g) {
+				if (g.phase == Phase.ENDED) {
+					GameAnonymizer.anonymize(g, player, anonymous, anonymousName);
+				}
+			}
+		}
+	}
+
 	/** Runs {@code reader} on the hub's game while it is locked. */
 	public <T> T read(String hub, Function<Game, T> reader) {
 		Game g = require(hub);

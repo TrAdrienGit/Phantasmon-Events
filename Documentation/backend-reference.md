@@ -15,7 +15,8 @@
   cœur le trouve sans rien enregistrer.
 - Branché sur les points d'extension du cœur (package `addon`) : `EventsWsHandler` (`WsMessageHandler`),
   `EventNpcService` (`NpcOpponentProvider`), `TournamentRunService` (`TournamentHook`), `MirrorHubKind` (`HubKind`,
-  type `MIRROR`), `EventsPublicRoutes` (`PublicRoutesProvider`), `EventsAddon` (`BackendAddon`, annoncé par
+  type `MIRROR`), `EventsPublicRoutes` (`PublicRoutesProvider`), `EventsPlayerDataEraser`
+  (`PlayerDataEraser` : tournois et parties anonymisés, notes supprimées quand un compte est supprimé, D-45), `EventsAddon` (`BackendAddon`, annoncé par
   `GET /version` : `"addons": {"phantasmon_events": "<version>"}`).
 - Sans le module, le cœur garde les hubs `MIRROR` en base mais les masque (`GET /hubs`, `/hub/anchors`) et refuse
   d'y entrer (`ERROR_HUB_KIND_UNAVAILABLE`) : ils reviennent tels quels quand le module est réinstallé.

@@ -33,7 +33,7 @@ dependencyManagement {
 	}
 }
 
-ext.phantasmonBackend = 'com.mystaria:phantasmon-backend:0.1.0'
+ext.phantasmonBackend = 'com.mystaria:phantasmon-backend:0.2.0'
 
 dependencies {
 	// Provided by the Phantasmon backend at runtime: never packed in this jar.
