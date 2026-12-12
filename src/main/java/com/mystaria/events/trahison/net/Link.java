@@ -39,12 +39,15 @@ public final class Link {
 			}
 		});
 		ClientTickEvents.END_CLIENT_TICK.register(Link::tick);
-		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> {
-			hub = null;
-			viewPending = false;
-			GameView.clear();
-			Announcer.clear();
-		}));
+		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(Link::endSession));
+	}
+
+	/** World left or logged out of the backend: the game's view goes, and with it all that is drawn from it. */
+	public static void endSession() {
+		hub = null;
+		viewPending = false;
+		GameView.clear();
+		Announcer.clear();
 	}
 
 	/** The hub the player has joined (a mirror hub's name), or null. */

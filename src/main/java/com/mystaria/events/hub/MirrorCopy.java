@@ -156,6 +156,9 @@ public final class MirrorCopy {
 		String fingerprint = PhantasmonApi.serverFingerprint();
 		PhantasmonApi.myAnchors().thenAccept(mine -> Minecraft.getInstance().execute(() -> {
 			listing = false;
+			if (!PhantasmonApi.isAuthenticated()) {
+				return; // logged out meanwhile
+			}
 			Set<String> here = new HashSet<>();
 			for (HubAnchorDto anchor : mine) {
 				if (!anchor.mirror() || !HubAnchorDto.ROLE_COPY.equals(anchor.role())

@@ -108,6 +108,14 @@ public final class RoomEditor {
 		return active && clientSide && holdingWand(player);
 	}
 
+	/** Logged out of the backend: a try ends, the editor closes unless it holds unsaved work (kept until the world is left). */
+	public static void endSession() {
+		RoomTry.stop(false, null);
+		if (!dirty) {
+			reset();
+		}
+	}
+
 	private static void reset() {
 		RoomTry.stop(false, null);
 		active = false;

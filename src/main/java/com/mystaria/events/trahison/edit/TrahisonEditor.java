@@ -116,15 +116,24 @@ public final class TrahisonEditor {
 		AttackEntityCallback.EVENT.register((player, level, hand, entity, hit) -> editing(level.isClientSide) ? InteractionResult.FAIL : InteractionResult.PASS);
 		UseEntityCallback.EVENT.register((player, level, hand, entity, hit) -> editing(level.isClientSide) ? InteractionResult.FAIL : InteractionResult.PASS);
 		WorldRenderEvents.AFTER_TRANSLUCENT.register(EditWorld::render);
-		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> {
-			active = false;
-			hub = null;
-			layout = new LayoutDto();
-			dirty = false;
-			selection.clear();
-			selectedId = null;
-			issues = new ArrayList<>();
-		}));
+		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(TrahisonEditor::reset));
+	}
+
+	/** Logged out of the backend: the editor closes, unless it holds unsaved work (kept until the world is left). */
+	public static void endSession() {
+		if (!dirty) {
+			reset();
+		}
+	}
+
+	private static void reset() {
+		active = false;
+		hub = null;
+		layout = new LayoutDto();
+		dirty = false;
+		selection.clear();
+		selectedId = null;
+		issues = new ArrayList<>();
 	}
 
 	private static boolean editing(boolean clientSide) {

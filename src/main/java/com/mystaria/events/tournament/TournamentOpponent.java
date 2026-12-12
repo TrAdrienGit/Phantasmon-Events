@@ -39,7 +39,9 @@ public final class TournamentOpponent {
 	}
 
 	public static void tick() {
-		if (++ticks % REFRESH_TICKS == 1 && PhantasmonApi.isAuthenticated()) {
+		if (!PhantasmonApi.isConnected()) {
+			ticks = 0; // asked again as soon as the connection is back
+		} else if (++ticks % REFRESH_TICKS == 1) {
 			refresh();
 		}
 	}
@@ -64,6 +66,9 @@ public final class TournamentOpponent {
 		}
 		String me = mc.player.getGameProfile().getName();
 		PhantasmonApi.get("/tournaments", TournamentDto[].class).thenAccept(all -> mc.execute(() -> {
+			if (!PhantasmonApi.isConnected()) {
+				return; // logged out meanwhile
+			}
 			String found = null;
 			String in = null;
 			for (TournamentDto t : Arrays.asList(all)) {

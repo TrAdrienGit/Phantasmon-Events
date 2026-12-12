@@ -58,12 +58,18 @@ public final class HubAmbiances {
 			level = mc.level;
 			ticks = REFRESH_TICKS - 40; // soon after joining
 		}
-		if (level == null || !PhantasmonApi.isAuthenticated()) {
+		if (level == null || !PhantasmonApi.isConnected()) {
 			return;
 		}
 		if (++ticks >= REFRESH_TICKS) {
 			refresh();
 		}
+	}
+
+	/** Logged out or cut off for long: no ambiance, and the list is read again soon after the connection is back. */
+	public static void endSession() {
+		byHub = Map.of();
+		ticks = REFRESH_TICKS - 40;
 	}
 
 	public static void refresh() {
@@ -77,6 +83,9 @@ public final class HubAmbiances {
 			if (error != null) {
 				LOG.debug("Hub ambiances not listed", error);
 				return;
+			}
+			if (!PhantasmonApi.isConnected()) {
+				return; // logged out meanwhile
 			}
 			Map<String, String> read = new HashMap<>();
 			for (Entry entry : entries == null ? new Entry[0] : entries) {

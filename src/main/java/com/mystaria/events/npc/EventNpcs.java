@@ -86,7 +86,7 @@ public final class EventNpcs {
 			level = mc.level;
 			ticks = REFRESH_TICKS - 40; // soon after joining
 		}
-		if (level == null || !PhantasmonApi.isAuthenticated()) {
+		if (level == null || !PhantasmonApi.isConnected()) {
 			return;
 		}
 		if (++ticks >= REFRESH_TICKS) {
@@ -111,7 +111,7 @@ public final class EventNpcs {
 					refreshing = false;
 					if (error != null) {
 						LOG.debug("Event NPCs not listed", error);
-					} else if (asked == mc.level) {
+					} else if (asked == mc.level && PhantasmonApi.isConnected()) {
 						show(npcs);
 					}
 				}));
@@ -225,6 +225,12 @@ public final class EventNpcs {
 					}
 				});
 		return null;
+	}
+
+	/** Logged out or cut off for long: the NPCs go, and are listed again soon after the connection is back. */
+	public static void endSession() {
+		clear();
+		ticks = REFRESH_TICKS - 40;
 	}
 
 	public static void clear() {

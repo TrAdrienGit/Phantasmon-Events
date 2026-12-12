@@ -142,6 +142,14 @@ public final class MirrorGhosts {
 		return ghost != null && ghost.hub().equals(localTag(owner));
 	}
 
+	/**
+	 * Logged out of the backend, the world still there: the hubs' ghosts give way to the real blocks. Local owners'
+	 * ghosts ({@link #putLocal}) are theirs to take away.
+	 */
+	public static void clear() {
+		List.copyOf(WATCHED.keySet()).forEach(MirrorGhosts::unwatch);
+	}
+
 	/** World left: the ghosts went with it. */
 	public static void reset() {
 		for (String hub : WATCHED.keySet()) {

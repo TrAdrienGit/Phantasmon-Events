@@ -76,6 +76,20 @@ public final class PhantasmonEvents implements ClientModInitializer {
 			MirrorCopy.reset();
 			com.mystaria.events.npc.EventNpcs.clear();
 		}));
+		// Logged out, or cut off for long, without leaving the world (2026-12-10): nothing of Events stays in it.
+		com.mystaria.phantasmon.client.api.PhantasmonApi.onBackendLeft(() -> {
+			MirrorCapture.reset();
+			MirrorGhosts.clear();
+			MirrorCopy.reset();
+			com.mystaria.events.tournament.TournamentOpponent.reset();
+			com.mystaria.events.npc.EventNpcs.endSession();
+			com.mystaria.events.hub.HubAmbiances.endSession();
+			com.mystaria.events.trahison.net.Link.endSession();
+			if (!com.mystaria.phantasmon.client.api.PhantasmonApi.isAuthenticated()) {
+				com.mystaria.events.trahison.edit.TrahisonEditor.endSession();
+				com.mystaria.events.trahison.edit.RoomEditor.endSession();
+			}
+		});
 		LOG.info("Phantasmon Events loaded");
 	}
 }
