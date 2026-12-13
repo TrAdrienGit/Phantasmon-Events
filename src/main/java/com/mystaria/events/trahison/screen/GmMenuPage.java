@@ -29,7 +29,8 @@ public final class GmMenuPage implements MenuPage {
 	/** Registers the page among the tools, after Music (2026-12-06); only admins see it. */
 	public static void register() {
 		PhantasmonApi.registerMenuPage(new PhantasmonApi.MenuPageEntry(ID, Component.translatable(T + "page"),
-				() -> Minecraft.getInstance().player != null && PhantasmonApi.isAdmin(), GmMenuPage::new),
+				() -> Minecraft.getInstance().player != null && PhantasmonApi.isAdmin(), GmMenuPage::new,
+				net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("phantasmon_events", "textures/gui/menu/trahison.png")),
 				PhantasmonApi.MenuSlot.TOOLS);
 	}
 
