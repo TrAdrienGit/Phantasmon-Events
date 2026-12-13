@@ -109,7 +109,9 @@ class TournamentDatesIntegrationTest {
 		create(",\"registration_opens_at\":\"%s\",\"registration_closes_at\":\"%s\"".formatted(at(60), at(30)))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.error_code").value("ERROR_TOURNAMENT_INVALID_DATES"));
-		create(",\"check_in_opens_at\":\"%s\",\"check_in_closes_at\":\"%s\"".formatted(at(60), at(60)))
+		// The same instant twice: two calls to at() could fall on either side of a clock tick (BUG-14, 2026-12-13).
+		String sameTime = at(60);
+		create(",\"check_in_opens_at\":\"%s\",\"check_in_closes_at\":\"%s\"".formatted(sameTime, sameTime))
 				.andExpect(status().isBadRequest());
 	}
 
