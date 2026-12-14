@@ -6,7 +6,7 @@
 Outils pour organiser des événements communautaires Cobblemon (tournois, ligue, jeux) au-dessus de Phantasmon, sur
 un serveur où l'on ne peut **installer aucun mod serveur**.
 
-## Ce qu'il fait (état au 2026-12-06)
+## Ce qu'il fait (état au 2026-12-14)
 
 | Partie | Contenu | État | Doc |
 |---|---|---|---|
@@ -21,7 +21,9 @@ un serveur où l'on ne peut **installer aucun mod serveur**.
 
 Idées pas encore commencées : [`idees-events.md`](Documentation/idees-events.md).
 
-Sans adresse de backend réglée dans Phantasmon, Events ne fait rien (commande, touches et page Tournois masquées). Dans
+Sans adresse de backend réglée dans Phantasmon, Events ne fait rien (commande, touches et page Tournois masquées).
+Quand la session du backend se termine, tout ce qu'Events montre s'arrête ; à la reconnexion, les hubs miroirs sont
+suivis de nouveau et leurs copies reconstruites (`hub/Reconnection`). Dans
 le menu Phantasmon, la page Tournois suit Hubs ; la page « Maître du jeu Trahison » (admins) est parmi les outils, après
 Musique.
 
@@ -36,7 +38,7 @@ Musique.
 
 Events n'a plus de page à lui sur Modrinth et CurseForge : le bundle est le fichier principal du projet « Phantasmon »,
 Phantasmon seul le fichier additionnel. La release GitHub d'Events porte le bundle, Events seul et le module serveur.
-Première release prévue : 0.2.0, pas encore faite. Détails : [`publication/`](Documentation/publication/).
+Release 0.2.0 publiée le 2026-12-07 ; 0.3.0 en préparation. Détails : [`publication/`](Documentation/publication/).
 
 ## Commandes
 
@@ -66,14 +68,13 @@ Toutes côté client, sous `/phantasmon event`. Le reste passe par le menu de Ph
 
 ## Problèmes connus
 
-- **Plage de dépendance à Showtime** : `fabric.mod.json` demande `cobblemon_battle_showtime >=1.7.30 <2.0.0` (Phantasmon
-  en demande déjà `>=1.7.39`), sans vérification de la plus ancienne version de Showtime qui suffit aux méthodes
-  appelées. La borne vers Phantasmon est `>=0.2.27 <0.3.0` (2026-12-10, `onBackendLeft` et `isConnected`) ; avant, `>=0.2.0`, qui apporte `MenuSlot` et
-  `isBackendSet`.
+- **Plage de dépendance à Showtime** : `fabric.mod.json` demande `cobblemon_battle_showtime >=1.8.0 <2.0.0`, comme
+  Phantasmon, sans vérification de la plus ancienne version de Showtime qui suffit aux méthodes appelées. La borne vers
+  Phantasmon est `>=0.3.0 <0.4.0` (2026-12-14) : à relever à chaque version mineure de Phantasmon (BUG-12).
 
 ## Documentation
 
-Dernière révision complète : 2026-12-07, sur le commit `b372f42`.
+Dernière révision complète : 2026-12-14, sur le commit `5c43ee0`.
 
 ## License
 
