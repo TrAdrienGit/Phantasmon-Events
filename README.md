@@ -36,7 +36,7 @@ Musique.
 - Module serveur : `./gradlew jar` dans `backend/` : `backend/build/libs/phantasmon-events-backend-<E>.jar`
   ([`backend-reference.md`](Documentation/backend-reference.md)).
 
-Events n'a plus de page à lui sur Modrinth et CurseForge : le bundle est le fichier principal du projet « Phantasmon »,
+Events n'a plus de page à lui sur CurseForge (seule plateforme depuis le 2026-12-14, Modrinth abandonné) : le bundle est le fichier principal du projet « Phantasmon »,
 Phantasmon seul le fichier additionnel. La release GitHub d'Events porte le bundle, Events seul et le module serveur.
 Release 0.2.0 publiée le 2026-12-07 ; 0.3.0 en préparation. Détails : [`publication/`](Documentation/publication/).
 

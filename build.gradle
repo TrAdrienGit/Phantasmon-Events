@@ -81,7 +81,7 @@ jar {
 }
 
 // Publication bundle (2026-12-04): one jar holding Phantasmon Events and, nested inside it, Phantasmon itself (Fabric's
-// jar-in-jar). It is the main file of the single "Phantasmon" project on Modrinth and CurseForge; Phantasmon alone is
+// jar-in-jar). It is the main file of the single "Phantasmon" project on CurseForge; Phantasmon alone is
 // that project's additional file. Showtime stays a separate project, declared as a dependency. Not part of `build`.
 configurations {
 	bundledPhantasmon {
