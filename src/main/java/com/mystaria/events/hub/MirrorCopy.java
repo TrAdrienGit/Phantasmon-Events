@@ -78,6 +78,7 @@ public final class MirrorCopy {
 	private static volatile boolean writing;
 	private static int ticks;
 	private static boolean listing;
+	private static final Reconnection RECONNECTION = new Reconnection();
 
 	private MirrorCopy() {
 	}
@@ -112,8 +113,17 @@ public final class MirrorCopy {
 
 	public static void tick() {
 		Minecraft mc = Minecraft.getInstance();
+		boolean cameBack = RECONNECTION.cameBack(PhantasmonApi.isConnected()); // fed every tick, even when idle
 		if (mc.player == null || !mc.hasSingleplayerServer() || !PhantasmonApi.isAuthenticated()) {
 			return;
+		}
+		if (cameBack && !COPIES.isEmpty()) {
+			// BUG-15: the backend forgot the subscriptions during the cut and changes made meanwhile were missed.
+			// Stopped, the copies start again from the tiles at the refresh below.
+			for (String hub : List.copyOf(COPIES.keySet())) {
+				stop(hub);
+			}
+			ticks = 0;
 		}
 		if (ticks++ % REFRESH_TICKS == 0 && !listing) {
 			refresh(mc.player.level().dimension().location().toString());

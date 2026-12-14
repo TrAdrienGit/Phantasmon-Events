@@ -51,6 +51,7 @@ public final class MirrorGhosts {
 	private static final Map<Long, BlockState> SERVER = new HashMap<>();
 	private static final Map<Long, Set<Long>> BY_CHUNK = new HashMap<>();
 	private static final Set<Long> DIRTY_CHUNKS = new LinkedHashSet<>();
+	private static final Reconnection RECONNECTION = new Reconnection();
 
 	private MirrorGhosts() {
 	}
@@ -66,9 +67,13 @@ public final class MirrorGhosts {
 
 	public static void tick() {
 		Minecraft mc = Minecraft.getInstance();
+		boolean cameBack = RECONNECTION.cameBack(PhantasmonApi.isConnected()); // fed every tick, even out of a world
 		syncLevel(mc);
 		if (level == null) {
 			return;
+		}
+		if (cameBack) {
+			watchAgain();
 		}
 		if (!mc.hasSingleplayerServer() && PhantasmonApi.isAuthenticated()) {
 			follow(PhantasmonApi.anchorsHere());
@@ -202,6 +207,17 @@ public final class MirrorGhosts {
 					LOG.warn("Could not fetch the ghost blocks of mirror hub {}", hub, ex);
 					return null;
 				});
+	}
+
+	/**
+	 * The connection came back (BUG-15): the backend forgot the watch on its side and changes made meanwhile were
+	 * missed, so every hub is watched again from a fresh list.
+	 */
+	private static void watchAgain() {
+		for (Map.Entry<String, MirrorTerrain.Zone> entry : List.copyOf(WATCHED.entrySet())) {
+			unwatch(entry.getKey());
+			watch(entry.getKey(), entry.getValue());
+		}
 	}
 
 	private static void unwatch(String hub) {
